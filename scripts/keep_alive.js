@@ -12,7 +12,7 @@
  */
 
 const TARGET_URL = process.argv[2] || process.env.TARGET_URL || 'https://gift-friend.vercel.app';
-const INTERVAL_MINUTES = 10;
+const INTERVAL_MINUTES = 7;
 const INTERVAL_MS = INTERVAL_MINUTES * 60 * 1000;
 
 console.log('--------------------------------------------------');

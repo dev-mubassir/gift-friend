@@ -2,8 +2,8 @@ name: Keep Alive Instance
 
 on:
   schedule:
-    # Runs every 14 minutes (Render/free tiers sleep after 15 mins)
-    - cron: '*/14 * * * *'
+    # Runs every 7 minutes (prevents shutdown on services that sleep after 15 mins)
+    - cron: '*/7 * * * *'
   workflow_dispatch: # Allows manual trigger from GitHub Actions tab
 
 jobs:
