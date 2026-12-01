@@ -1,12 +1,12 @@
 import React from 'react';
-import { Volume2, ArrowRight } from 'lucide-react';
+import { ArrowRight, KeyRound, Heart } from 'lucide-react';
 import { siteConfig } from '../config/content';
 import { BotanicalWreath, BlossomIcon, BotanicalSprig } from './BotanicalDecorations';
 
 /**
  * Screen 1: Welcome Screen
- * Opening scene with botanical wreath, volume notice,
- * and supportive friendship introduction for Tamanna.
+ * Opening scene with botanical wreath, entrance action,
+ * second-page code hint, and supportive friendship introduction.
  */
 export default function WelcomeScreen({ onStart }) {
   const { welcome } = siteConfig;
@@ -20,7 +20,7 @@ export default function WelcomeScreen({ onStart }) {
         flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
-        padding: '24px 20px',
+        padding: '20px 16px',
         textAlign: 'center',
         position: 'relative',
         zIndex: 10,
@@ -63,7 +63,7 @@ export default function WelcomeScreen({ onStart }) {
           background: 'rgba(255, 253, 245, 0.90)',
           backdropFilter: 'blur(12px)',
           borderRadius: '28px',
-          padding: '42px 28px',
+          padding: 'clamp(28px, 6vw, 40px) clamp(18px, 5vw, 28px)',
           border: '1.5px solid rgba(168, 185, 154, 0.35)',
           boxShadow: '0 20px 45px -12px rgba(82, 107, 83, 0.14), 0 8px 16px -4px rgba(82, 107, 83, 0.06)',
           position: 'relative',
@@ -113,27 +113,6 @@ export default function WelcomeScreen({ onStart }) {
           {welcome.subtitle}
         </p>
 
-        {/* Audio Volume Notice */}
-        <div
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '10px',
-            background: 'rgba(220, 232, 213, 0.45)',
-            border: '1px solid rgba(168, 185, 154, 0.4)',
-            borderRadius: '16px',
-            padding: '10px 18px',
-            marginBottom: '32px',
-            fontSize: '0.86rem',
-            color: '#2F3E33',
-            lineHeight: 1.45,
-            textAlign: 'left',
-          }}
-        >
-          <Volume2 size={20} color="#526B53" style={{ flexShrink: 0 }} />
-          <span>{welcome.audioHint}</span>
-        </div>
-
         {/* Continue Action Button */}
         <div>
           <button
@@ -150,6 +129,72 @@ export default function WelcomeScreen({ onStart }) {
             <span>{welcome.buttonText}</span>
             <ArrowRight size={18} />
           </button>
+        </div>
+
+        {/* Second Little Page Secret Code Note */}
+        <div
+          data-testid="second-page-note"
+          className="animate-note-after-button"
+          style={{
+            marginTop: '18px',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '10px',
+            maxWidth: '100%',
+            background: 'rgba(220, 232, 213, 0.45)',
+            border: '1px solid rgba(168, 185, 154, 0.4)',
+            borderRadius: '16px',
+            padding: '10px 16px',
+            fontSize: '0.84rem',
+            color: '#2F3E33',
+            lineHeight: 1.45,
+            textAlign: 'left',
+          }}
+        >
+          <span
+            aria-hidden="true"
+            style={{
+              position: 'relative',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              width: '26px',
+              height: '26px',
+              borderRadius: '50%',
+              background: 'rgba(255, 253, 245, 0.8)',
+              border: '1px solid rgba(168, 185, 154, 0.45)',
+              flexShrink: 0,
+            }}
+          >
+            <KeyRound size={13} color="#526B53" />
+            <Heart
+              size={8}
+              color="#D4A373"
+              fill="#D4A373"
+              style={{ position: 'absolute', bottom: '3px', right: '3px' }}
+            />
+          </span>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+            <span>{welcome.secondPageNote}</span>
+            <span style={{ color: '#526B53', fontWeight: 500 }}>
+              {welcome.secondPageCodeLabel}{' '}
+              <strong
+                className="animate-code-pulse"
+                style={{
+                  fontVariantNumeric: 'tabular-nums',
+                  letterSpacing: '0.08em',
+                  color: '#2F3E33',
+                  background: 'rgba(255, 253, 245, 0.9)',
+                  border: '1px solid rgba(212, 163, 115, 0.55)',
+                  padding: '1px 8px',
+                  borderRadius: '9999px',
+                  fontWeight: 700,
+                }}
+              >
+                {welcome.secondPageCode}
+              </strong>
+            </span>
+          </div>
         </div>
       </div>
 

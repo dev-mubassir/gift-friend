@@ -1,4 +1,9 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
+import {
+  registerGardenAudio,
+  unregisterGardenAudio,
+  stopSorry,
+} from '../audio/audioDirector';
 
 /**
  * Custom Audio Hook for Persistent Background Music
@@ -78,8 +83,10 @@ export function useAudio(src, { autoPlay = false, loop = true, startTime = 80 } 
     audio.addEventListener('play', handlePlay);
     audio.addEventListener('pause', handlePause);
     audio.addEventListener('error', handleError);
+    registerGardenAudio(audio, () => setIsPlaying(false));
 
     return () => {
+      unregisterGardenAudio(audio);
       audio.removeEventListener('loadedmetadata', handleLoadedMetadata);
       audio.removeEventListener('canplaythrough', handleCanPlay);
       audio.removeEventListener('play', handlePlay);
@@ -92,6 +99,7 @@ export function useAudio(src, { autoPlay = false, loop = true, startTime = 80 } 
 
   const play = useCallback(async () => {
     if (!audioRef.current) return;
+    stopSorry();
     const audio = audioRef.current;
     try {
       // Ensure seek has occurred prior to beginning playback

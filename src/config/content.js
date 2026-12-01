@@ -16,6 +16,22 @@ export const siteConfig = {
   // Playful 4-digit password to unlock the garden
   secretPassword: "5656",
 
+  // Code -> route mapping for secret numpad
+  codeRoutes: {
+    "5656": {
+      route: "garden",
+      successTitle: "Welcome, Tamanna! 🌸",
+      successMessage: "Welcome in! Let's get you inspired... 🌸",
+      delayMs: 850,
+    },
+    "1212": {
+      route: "sorry",
+      successTitle: "One moment... ✨",
+      successMessage: "Opening a quiet little page for you...",
+      delayMs: 220,
+    },
+  },
+
   // Theme color palette (Botanical / Warm Cream Aesthetic)
   theme: {
     warmCream: "#F7F3E8",
@@ -34,8 +50,10 @@ export const siteConfig = {
   welcome: {
     heading: "A little surprise for you, Tamanna! 🌷",
     subtitle: "Because even the strongest people deserve a little encouragement sometimes.",
-    audioHint: "Before we begin, turn your volume up and get comfortable. A little surprise is waiting for you!",
     buttonText: "Let's begin! ♡",
+    secondPageNote: "A second little page is waiting for you.",
+    secondPageCodeLabel: "Secret code:",
+    secondPageCode: "1212",
   },
 
   // Screen 2: Password Screen

@@ -8,15 +8,30 @@ import { BlossomIcon, BotanicalSprig } from './BotanicalDecorations';
  * Playful 4-digit code entry with botanical flower indicators,
  * custom keypad, error shake animation, and blooming success state.
  */
-export default function PasswordScreen({ onUnlock }) {
+export default function PasswordScreen({ onUnlock, onCodeMatchedSync }) {
   const [pin, setPin] = useState('');
   const [status, setStatus] = useState('idle'); // 'idle' | 'error' | 'success'
   const [showHint, setShowHint] = useState(false);
+  const [matchedTarget, setMatchedTarget] = useState(null);
 
-  const { passwordScreen, secretPassword } = siteConfig;
+  const { passwordScreen, codeRoutes } = siteConfig;
+
+  const getTapOrigin = (event) => {
+    if (event?.currentTarget) {
+      const rect = event.currentTarget.getBoundingClientRect();
+      return {
+        x: Math.round(rect.left + rect.width / 2),
+        y: Math.round(rect.top + rect.height / 2),
+      };
+    }
+    return {
+      x: Math.round(window.innerWidth / 2),
+      y: Math.round(window.innerHeight * 0.65),
+    };
+  };
 
   // Handle digit press
-  const handleDigit = (digit) => {
+  const handleDigit = (digit, event) => {
     if (status === 'success') return;
     if (pin.length < 4) {
       const nextPin = pin + digit;
@@ -30,7 +45,7 @@ export default function PasswordScreen({ onUnlock }) {
 
       // Check pin if 4 digits reached
       if (nextPin.length === 4) {
-        verifyPin(nextPin);
+        verifyPin(nextPin, getTapOrigin(event));
       }
     }
   };
@@ -47,16 +62,20 @@ export default function PasswordScreen({ onUnlock }) {
     setStatus('idle');
   };
 
-  const verifyPin = (candidate) => {
-    if (candidate === secretPassword) {
+  const verifyPin = (candidate, origin) => {
+    const target = codeRoutes[candidate];
+    if (target) {
       setStatus('success');
+      setMatchedTarget(target);
       if (typeof navigator !== 'undefined' && navigator.vibrate) {
         navigator.vibrate([40, 50, 60]);
       }
+      // Fire synchronous gesture hook immediately inside tap handler (for autoplay)
+      onCodeMatchedSync?.(target.route, origin);
       // Give time for success animation to blossom before transitioning
       setTimeout(() => {
-        onUnlock();
-      }, 850);
+        onUnlock(target.route, origin);
+      }, target.delayMs ?? 850);
     } else {
       setStatus('error');
       setShowHint(true);
@@ -166,7 +185,7 @@ export default function PasswordScreen({ onUnlock }) {
             marginBottom: '6px',
           }}
         >
-          {status === 'success' ? 'Welcome, Tamanna! 🌸' : passwordScreen.title}
+          {status === 'success' ? (matchedTarget?.successTitle || 'Welcome! 🌸') : passwordScreen.title}
         </h2>
 
         {/* Subtitle / Secret Message */}
@@ -178,7 +197,7 @@ export default function PasswordScreen({ onUnlock }) {
             lineHeight: 1.5,
           }}
         >
-          {status === 'success' ? passwordScreen.successMessage : passwordScreen.subtitle}
+          {status === 'success' ? (matchedTarget?.successMessage || passwordScreen.successMessage) : passwordScreen.subtitle}
         </p>
 
         {/* 4-Digit Flower Indicators */}
@@ -260,7 +279,7 @@ export default function PasswordScreen({ onUnlock }) {
           {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((digit) => (
             <button
               key={digit}
-              onClick={() => handleDigit(digit)}
+              onClick={(e) => handleDigit(digit, e)}
               disabled={status === 'success'}
               style={{
                 height: '56px',
@@ -324,7 +343,7 @@ export default function PasswordScreen({ onUnlock }) {
 
           {/* 0 Button */}
           <button
-            onClick={() => handleDigit('0')}
+            onClick={(e) => handleDigit('0', e)}
             disabled={status === 'success'}
             style={{
               height: '56px',

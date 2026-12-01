@@ -9,13 +9,14 @@ An elegant, mobile-first interactive digital keepsake created as a personal frie
 1. **Screen 1: Welcoming Scene**
    - Opening heading: *"A little surprise for you! 🌷"*
    - Subtitle: *"Because even the strongest people deserve a little encouragement sometimes."*
-   - Volume notice: *"Before we begin, turn your volume up and get comfortable. A little surprise is waiting for you!"*
    - Button: *"Let's begin! ♡"*
+   - Secret hint pill below the button: *"A second little page is waiting for you. Secret code: 1212"*
 
 2. **Screen 2: Secret Keypad**
-   - Passcode: **`5656`** with blooming flower bud indicators.
+   - Passcode **`5656`**: opens the Botanical Garden & Sports Encouragement experience.
+   - Passcode **`1212`**: opens the code-split *"Dil se Maafi"* night-sky experience (`src/sorry/`).
    - Message: *"One little secret stands between you and your surprise."*
-   - Custom keypad with vibration feedback on mobile, reset, and backspace.
+   - Custom keypad with blooming flower-bud indicators, vibration feedback on mobile, reset, and backspace.
 
 3. **Screen 3: Magical Entrance & Music Seeking (1:20 / 80s)**
    - Persistent background playback of Alfaz's track starts precisely at **1 minute 20 seconds (80 seconds)**.
@@ -56,6 +57,12 @@ An elegant, mobile-first interactive digital keepsake created as a personal frie
 9. **Persistent Music Player**
    - Floating frosted capsule with Play/Pause, Mute, animated equalizer bars, and song title.
    - Gracefully handles browser restrictions and seeks to 80s seamlessly.
+
+10. **Code-Split "Dil se Maafi" Page (`1212`) & Lazy Asset Loading**
+   - Dynamically imported via `React.lazy(() => import('./sorry/SorryPage'))` so the main garden bundle stays lightweight.
+   - Centralized audio director (`src/audio/audioDirector.js`) ensures only one song plays at any moment.
+   - Visit-based song selection (`localStorage` `sorry_visit_count` + `sessionStorage` `sorry_session_song`): first visit plays *Bulleya* from `40s`; visit 2+ plays *Dagabaaz Re* from `80s`, locked for the browser session.
+   - Only the chosen song's MP3 (`/audio/<song>.mp3`), its LRC (`/lyrics/<song>.lrc`), and optional mood sidecar (`/lyrics/<song>.moods.json`) are lazy-loaded when entering the Sorry page.
 
 ---
 
