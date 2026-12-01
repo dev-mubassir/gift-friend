@@ -71,3 +71,12 @@ npm run dev
 # 3. Build for production
 npm run build
 ```
+
+## 1212 Friendship Apology Experience
+
+The separate `1212` experience uses two locally stored, copyrighted MP3 files:
+
+- `public/audio/bulleya.mp3`
+- `public/audio/dagabaaz-re.mp3`
+
+Copy the provided Bulleya and Dagabaaz Re files to those exact filenames before playing the experience. These paths are intentionally ignored by Git and must not be committed.

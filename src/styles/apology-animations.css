@@ -1,0 +1,30 @@
+@keyframes apologyShakelike {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-7px) rotate(-.3deg); }
+  40% { transform: translateX(7px) rotate(.3deg); }
+  60% { transform: translateX(-5px); }
+  80% { transform: translateX(5px); }
+}
+.apology-shake { animation: apologyShakelike .55s ease; }
+
+@keyframes apologyPetalFall {
+  0% { transform: translate3d(0, -40px, 0) rotate(0deg); }
+  50% { transform: translate3d(35px, 55vh, 0) rotate(180deg); }
+  100% { transform: translate3d(-15px, 105vh, 0) rotate(360deg); }
+}
+
+@keyframes apologyEqualize {
+  0% { transform: scaleY(.45); }
+  100% { transform: scaleY(1); }
+}
+
+.apology-journal-card,
+.apology-final-note {
+  animation: apologyNoteReveal both;
+  animation-timeline: view();
+  animation-range: entry 10% cover 38%;
+}
+@keyframes apologyNoteReveal {
+  from { opacity: 0; transform: translateY(28px) scale(.985); }
+  to { opacity: 1; }
+}

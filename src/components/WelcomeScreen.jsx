@@ -1,5 +1,5 @@
 import React from 'react';
-import { Volume2, ArrowRight } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { siteConfig } from '../config/content';
 import { BotanicalWreath, BlossomIcon, BotanicalSprig } from './BotanicalDecorations';
 
@@ -8,7 +8,7 @@ import { BotanicalWreath, BlossomIcon, BotanicalSprig } from './BotanicalDecorat
  * Opening scene with botanical wreath, volume notice,
  * and supportive friendship introduction for Tamanna.
  */
-export default function WelcomeScreen({ onStart }) {
+export default function WelcomeScreen({ onStart, onOpenApology }) {
   const { welcome } = siteConfig;
 
   return (
@@ -113,29 +113,8 @@ export default function WelcomeScreen({ onStart }) {
           {welcome.subtitle}
         </p>
 
-        {/* Audio Volume Notice */}
-        <div
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '10px',
-            background: 'rgba(220, 232, 213, 0.45)',
-            border: '1px solid rgba(168, 185, 154, 0.4)',
-            borderRadius: '16px',
-            padding: '10px 18px',
-            marginBottom: '32px',
-            fontSize: '0.86rem',
-            color: '#2F3E33',
-            lineHeight: 1.45,
-            textAlign: 'left',
-          }}
-        >
-          <Volume2 size={20} color="#526B53" style={{ flexShrink: 0 }} />
-          <span>{welcome.audioHint}</span>
-        </div>
-
         {/* Continue Action Button */}
-        <div>
+        <div style={{ marginBottom: '24px' }}>
           <button
             onClick={onStart}
             className="btn-botanical"
@@ -149,6 +128,22 @@ export default function WelcomeScreen({ onStart }) {
           >
             <span>{welcome.buttonText}</span>
             <ArrowRight size={18} />
+          </button>
+        </div>
+
+        <div>
+          <p style={{ color: '#637567', fontSize: '0.92rem', lineHeight: 1.55, marginBottom: '4px' }}>
+            Psst... ek aur chhota sa surprise bhi hai! 🌷
+          </p>
+          <p style={{ color: '#637567', fontSize: '0.86rem', marginBottom: '10px' }}>
+            Iske liye ek secret code hai...
+          </p>
+          <button
+            type="button"
+            onClick={onOpenApology}
+            style={{ color: '#526B53', textDecoration: 'underline', textUnderlineOffset: '4px', fontSize: '0.9rem', fontWeight: 600 }}
+          >
+            Another little surprise ♡
           </button>
         </div>
       </div>

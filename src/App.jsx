@@ -10,9 +10,10 @@ import MusicPlayer from './components/MusicPlayer';
 import FlowerRain from './components/FlowerRain';
 import { useAudio } from './hooks/useAudio';
 import { siteConfig } from './config/content';
+import ApologyExperience from './components/ApologyExperience/ApologyExperience';
 
 export default function App() {
-  // Navigation states: 'welcome' | 'password' | 'garden'
+  // Navigation states: 'welcome' | 'password' | 'garden' | 'apology-gate' | 'apology'
   const [currentScreen, setCurrentScreen] = useState('welcome');
   const [flowerBurst, setFlowerBurst] = useState(false);
 
@@ -86,7 +87,7 @@ export default function App() {
       {/* Screen 1: Welcome Screen */}
       {currentScreen === 'welcome' && (
         <div className="animate-fade-in-up">
-          <WelcomeScreen onStart={handleStart} />
+          <WelcomeScreen onStart={handleStart} onOpenApology={() => setCurrentScreen('apology-gate')} />
         </div>
       )}
 
@@ -118,6 +119,18 @@ export default function App() {
             onTriggerBurst={handleTriggerBurst}
           />
         </main>
+      )}
+
+      {currentScreen === 'apology-gate' && (
+        <ApologyExperience
+          initialScreen="gate"
+          onBack={() => setCurrentScreen('welcome')}
+          onUnlock={() => setCurrentScreen('apology')}
+        />
+      )}
+
+      {currentScreen === 'apology' && (
+        <ApologyExperience initialScreen="experience" onBack={() => setCurrentScreen('welcome')} />
       )}
 
       {/* Persistent Floating Music Player (Visible during the Garden Experience) */}
