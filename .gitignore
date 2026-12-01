@@ -22,7 +22,3 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
-
-# Copyrighted 1212 experience audio - keep these files local
-public/audio/bulleya.mp3
-public/audio/dagabaaz-re.mp3
