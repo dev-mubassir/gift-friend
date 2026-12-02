@@ -1,0 +1,1100 @@
+@import '@fontsource/cormorant-garamond/500-italic.css';
+@import '@fontsource/cormorant-garamond/600-italic.css';
+@import '@fontsource/cormorant-garamond/700.css';
+@import '@fontsource/bangers/400.css';
+@import '@fontsource/kalam/400.css';
+@import '@fontsource/kalam/700.css';
+
+/* ==========================================================================
+   DIL SE MAAFI — NIGHT SKY + MANGA PANELS
+   Palette tokens:
+   --night #0E2B2B, --sage #A9BFA0, --cream #FBF5E6,
+   --blush #F2C6CF, --gold #E8B65C, --dusk #B9A7D6
+   ========================================================================== */
+
+html.sorry-html-scroll {
+  scroll-snap-type: y proximity;
+  scroll-padding-top: 126px;
+  overscroll-behavior-y: contain;
+}
+
+.sorry-root {
+  --night: #0E2B2B;
+  --sage: #A9BFA0;
+  --cream: #FBF5E6;
+  --blush: #F2C6CF;
+  --gold: #E8B65C;
+  --dusk: #B9A7D6;
+
+  --sorry-font-lyric: 'Cormorant Garamond', Georgia, serif;
+  --sorry-font-manga: 'Bangers', Impact, sans-serif;
+  --sorry-font-hand: 'Kalam', cursive;
+  --sorry-font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+
+  position: relative;
+  min-height: 100vh;
+  min-height: 100dvh;
+  width: 100%;
+  overflow-x: clip;
+  color: var(--cream);
+  font-family: var(--sorry-font-sans);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.sorry-root.is-entering {
+  animation: sorryInkDropReveal 0.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes sorryInkDropReveal {
+  0% {
+    clip-path: circle(0% at var(--reveal-x, 50%) var(--reveal-y, 60%));
+    opacity: 0.92;
+  }
+
+  100% {
+    clip-path: circle(160% at var(--reveal-x, 50%) var(--reveal-y, 60%));
+    opacity: 1;
+  }
+}
+
+/* Night-sky curtains parting right after circular reveal */
+.sorry-curtain-left,
+.sorry-curtain-right {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  width: 52%;
+  z-index: 60;
+  pointer-events: none;
+  background: radial-gradient(circle at center, #143838 0%, #091D1D 100%);
+}
+
+.sorry-curtain-left {
+  left: 0;
+  animation: curtainPartLeft 0.9s cubic-bezier(0.65, 0, 0.35, 1) 0.12s forwards;
+}
+
+.sorry-curtain-right {
+  right: 0;
+  animation: curtainPartRight 0.9s cubic-bezier(0.65, 0, 0.35, 1) 0.12s forwards;
+}
+
+@keyframes curtainPartLeft {
+  0% {
+    transform: translateX(0);
+    opacity: 1;
+  }
+
+  85% {
+    opacity: 0.95;
+  }
+
+  100% {
+    transform: translateX(-105%);
+    opacity: 0;
+  }
+}
+
+@keyframes curtainPartRight {
+  0% {
+    transform: translateX(0);
+    opacity: 1;
+  }
+
+  85% {
+    opacity: 0.95;
+  }
+
+  100% {
+    transform: translateX(105%);
+    opacity: 0;
+  }
+}
+
+/* Subtle halftone overlay (no backdrop-filter, lightweight radial dots) */
+.sorry-halftone {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0.1;
+  background-image: radial-gradient(rgba(251, 245, 230, 0.55) 0.75px, transparent 0.75px);
+  background-size: 16px 16px;
+}
+
+/* Manga radial impact lines (repeating-conic-gradient + mask) */
+.sorry-impact-burst {
+  position: fixed;
+  inset: -12%;
+  pointer-events: none;
+  z-index: 3;
+  background: repeating-conic-gradient(from 0deg,
+      rgba(232, 182, 92, 0.16) 0deg 2.2deg,
+      transparent 2.2deg 9deg);
+  mask-image: radial-gradient(circle at 50% 42%, transparent 24%, rgba(0, 0, 0, 0.85) 70%, black 100%);
+  -webkit-mask-image: radial-gradient(circle at 50% 42%, transparent 24%, rgba(0, 0, 0, 0.85) 70%, black 100%);
+  animation: impactFlash 0.72s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes impactFlash {
+  0% {
+    opacity: 0;
+    transform: scale(0.88) rotate(-3deg);
+  }
+
+  28% {
+    opacity: 0.85;
+    transform: scale(1.02) rotate(0deg);
+  }
+
+  100% {
+    opacity: 0;
+    transform: scale(1.04) rotate(1.5deg);
+  }
+}
+
+/* GPU-composited night sky particles */
+.sorry-gpu-star,
+.sorry-gpu-firefly,
+.sorry-gpu-lantern {
+  position: absolute;
+  pointer-events: none;
+}
+
+.sorry-gpu-star {
+  border-radius: 50%;
+  animation: gpuStarTwinkle 3.2s ease-in-out infinite;
+}
+
+.sorry-gpu-firefly {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  animation: gpuFireflyFloat 6s ease-in-out infinite;
+}
+
+.sorry-gpu-lantern {
+  animation: gpuLanternDrift 9s ease-in-out infinite;
+}
+
+.sorry-particles-paused .sorry-gpu-star,
+.sorry-particles-paused .sorry-gpu-firefly,
+.sorry-particles-paused .sorry-gpu-lantern {
+  animation-play-state: paused !important;
+}
+
+@keyframes gpuStarTwinkle {
+
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: scale(0.85);
+  }
+
+  50% {
+    opacity: 0.85;
+    transform: scale(1.18);
+  }
+}
+
+@keyframes gpuFireflyFloat {
+
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: translate3d(0, 0, 0);
+  }
+
+  50% {
+    opacity: 0.85;
+    transform: translate3d(10px, -18px, 0);
+  }
+}
+
+@keyframes gpuLanternDrift {
+
+  0%,
+  100% {
+    opacity: 0.38;
+    transform: translate3d(0, 0, 0);
+  }
+
+  50% {
+    opacity: 0.72;
+    transform: translate3d(-6px, -22px, 0);
+  }
+}
+
+/* Horizontal speed lines on scene / mood changes */
+.sorry-speed-lines {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+  background: repeating-linear-gradient(180deg,
+      transparent 0 20px,
+      rgba(251, 245, 230, 0.13) 20px 22px,
+      transparent 22px 48px,
+      rgba(232, 182, 92, 0.12) 48px 49.5px);
+  animation: speedSwipe 0.58s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes speedSwipe {
+  0% {
+    opacity: 0;
+    transform: translate3d(24%, 0, 0);
+  }
+
+  40% {
+    opacity: 0.7;
+    transform: translate3d(0, 0, 0);
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate3d(-24%, 0, 0);
+  }
+}
+
+/* Subtle screen shake on big beats */
+.sorry-screen-shake {
+  animation: sorryBeatShake 0.34s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+
+@keyframes sorryBeatShake {
+
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+
+  20% {
+    transform: translate3d(-3px, 2px, 0);
+  }
+
+  40% {
+    transform: translate3d(3px, -2px, 0);
+  }
+
+  60% {
+    transform: translate3d(-2px, -1px, 0);
+  }
+
+  80% {
+    transform: translate3d(2px, 1px, 0);
+  }
+}
+
+/* Top thin progress thread */
+.sorry-progress-thread-track {
+  position: fixed;
+  top: env(safe-area-inset-top, 0px);
+  left: 0;
+  right: 0;
+  height: 3px;
+  z-index: 50;
+  background: rgba(251, 245, 230, 0.14);
+  pointer-events: none;
+}
+
+.sorry-progress-thread-fill {
+  height: 100%;
+  width: 100%;
+  transform-origin: left center;
+  background: linear-gradient(90deg, var(--sage) 0%, var(--gold) 55%, var(--blush) 100%);
+  transition: transform 0.14s linear;
+}
+
+/* Fonts */
+.sorry-font-lyric {
+  font-family: var(--sorry-font-lyric);
+}
+
+.sorry-font-manga {
+  font-family: var(--sorry-font-manga);
+  letter-spacing: 0.04em;
+}
+
+.sorry-font-hand {
+  font-family: var(--sorry-font-hand);
+}
+
+/* Continuous native scroll flow */
+.sorry-flow {
+  position: relative;
+  z-index: 10;
+  width: 100%;
+  max-width: 460px;
+  margin: 0 auto;
+}
+
+/* Screen 1: Big synced words + character + extras */
+.sorry-hero-stage {
+  min-height: 100vh;
+  min-height: 100dvh;
+  min-height: 100svh;
+  scroll-snap-align: start;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 18px 16px calc(86px + env(safe-area-inset-bottom, 0px)) 16px;
+  position: relative;
+}
+
+/* Sticky top bar that holds collapsed synced words ribbon + sticky character in Letter stage */
+.sorry-sticky-dock {
+  position: sticky;
+  top: calc(4px + env(safe-area-inset-top, 0px));
+  z-index: 32;
+  margin: 0 12px 14px 12px;
+  background: #103232;
+  border: 1.5px solid rgba(232, 182, 92, 0.55);
+  border-radius: 20px;
+  padding: 8px 12px;
+  box-shadow: 0 4px 0 rgba(5, 16, 16, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  transform: translateZ(0);
+  transition: opacity 0.35s ease, transform 0.35s ease;
+}
+
+.sorry-sticky-dock.theme-golden-dusk {
+  background: #27223B;
+  border-color: rgba(232, 182, 92, 0.55);
+}
+
+/* ==========================================================================
+   COMPACT SORRY-PAGE PLAYER CAPSULE (<=40px tall, ~96px wide, 44px tap ::before)
+   ========================================================================== */
+
+.sorry-player-capsule--compact {
+  position: fixed;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  right: calc(12px + env(safe-area-inset-right, 0px));
+  z-index: 50;
+  height: 36px;
+  max-height: 40px;
+  width: 92px;
+  background: rgba(16, 50, 50, 0.92);
+  border: 1.5px solid rgba(232, 182, 92, 0.52);
+  border-radius: 9999px;
+  padding: 2px 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  box-shadow: 0 8px 18px rgba(4, 15, 15, 0.42);
+  opacity: 0.55;
+  transition: opacity 0.22s ease, transform 0.18s ease;
+}
+
+.sorry-player-capsule--compact.is-active,
+.sorry-player-capsule--compact:active,
+.sorry-player-capsule--compact:focus-within {
+  opacity: 1;
+}
+
+.sorry-player-capsule--compact .sorry-player-btn {
+  position: relative;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  touch-action: manipulation;
+}
+
+/* Invisible 44x44px hit-area expansion */
+.sorry-player-capsule--compact .sorry-player-btn::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 44px;
+  height: 44px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+}
+
+/* ==========================================================================
+   WORDS TRANSITION VARIANTS (9 deterministic non-repeating variants)
+   ========================================================================== */
+
+.lyric-active-line {
+  font-family: var(--sorry-font-lyric);
+  font-style: italic;
+  font-weight: 600;
+  font-size: clamp(1.38rem, 5.6vw, 2.08rem);
+  line-height: 1.38;
+  color: rgba(251, 245, 230, 0.45);
+  text-align: center;
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+
+/* Read-along word layers: 45% dim ghost + GPU clip-path gold sweep */
+.read-word {
+  position: relative;
+  display: inline-block;
+  vertical-align: baseline;
+}
+
+.read-word-ghost {
+  color: rgba(251, 245, 230, 0.45);
+}
+
+.read-word-gold {
+  position: absolute;
+  inset: 0;
+  color: var(--gold);
+  clip-path: inset(0 100% 0 0);
+  pointer-events: none;
+}
+
+.read-word-gold.is-emph {
+  text-decoration: underline rgba(232, 182, 92, 0.5) 2px;
+  text-underline-offset: 5px;
+}
+
+/* Glowing reading dot traveling along the baseline */
+.reading-dot {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 7px;
+  height: 7px;
+  margin-left: -3.5px;
+  border-radius: 50%;
+  background: var(--gold);
+  box-shadow: 0 0 8px rgba(232, 182, 92, 0.9), 0 0 14px rgba(251, 245, 230, 0.5);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.16s ease;
+}
+
+/* 1. word-rise */
+@keyframes varWordRise {
+  0% {
+    opacity: 0;
+    transform: translateY(15px);
+  }
+
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.lyric-word-rise {
+  display: inline-block;
+  opacity: 0;
+  animation: varWordRise 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* 2. letter-stagger */
+@keyframes varLetterStagger {
+  0% {
+    opacity: 0;
+    transform: translateY(9px) scale(0.86);
+  }
+
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.lyric-letter-stagger {
+  display: inline-block;
+  opacity: 0;
+  animation: varLetterStagger 0.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* 3. blur-sharp (opacity + tiny scale settle without expensive blur layer) */
+@keyframes varBlurSharp {
+  0% {
+    opacity: 0.12;
+    transform: scale(0.93) translateY(6px);
+    letter-spacing: 0.04em;
+  }
+
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+    letter-spacing: normal;
+  }
+}
+
+.lyric-variant-blur-sharp {
+  animation: varBlurSharp 0.54s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* 4. clip-wipe */
+@keyframes varClipWipe {
+  0% {
+    opacity: 0.2;
+    clip-path: inset(0 100% 0 0);
+    transform: translateX(-8px);
+  }
+
+  100% {
+    opacity: 1;
+    clip-path: inset(0 0% 0 0);
+    transform: translateX(0);
+  }
+}
+
+.lyric-variant-clip-wipe {
+  animation: varClipWipe 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* 5. skew-slide */
+@keyframes varSkewSlide {
+  0% {
+    opacity: 0;
+    transform: translateX(20px) skewX(-8deg);
+  }
+
+  100% {
+    opacity: 1;
+    transform: translateX(0) skewX(0deg);
+  }
+}
+
+.lyric-variant-skew-slide {
+  animation: varSkewSlide 0.52s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* 6. scale-pop */
+@keyframes varScalePop {
+  0% {
+    opacity: 0;
+    transform: scale(0.78);
+  }
+
+  65% {
+    opacity: 1;
+    transform: scale(1.05);
+  }
+
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.lyric-variant-scale-pop {
+  animation: varScalePop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+/* 7. karaoke-fill */
+@keyframes varKaraokeAppear {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.lyric-variant-karaoke-fill {
+  animation: varKaraokeAppear 0.4s ease-out forwards;
+}
+
+.lyric-karaoke-word {
+  display: inline-block;
+  transition: color 0.16s ease, transform 0.2s ease;
+}
+
+.lyric-karaoke-word.is-lit {
+  color: var(--gold);
+  transform: translateY(-1px);
+}
+
+/* 8. scroll-unroll */
+@keyframes varScrollUnroll {
+  0% {
+    opacity: 0;
+    clip-path: inset(0 0 100% 0);
+    transform: translateY(-6px);
+  }
+
+  100% {
+    opacity: 1;
+    clip-path: inset(0 0 0% 0);
+    transform: translateY(0);
+  }
+}
+
+.lyric-variant-scroll-unroll {
+  animation: varScrollUnroll 0.56s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* 9. ink-brush */
+@keyframes varInkBrush {
+  0% {
+    opacity: 0;
+    clip-path: polygon(0 0, 0 0, 0 100%, 0 100%);
+    transform: rotate(-1.2deg) scale(0.96);
+  }
+
+  100% {
+    opacity: 1;
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%);
+    transform: rotate(0deg) scale(1);
+  }
+}
+
+.lyric-variant-ink-brush {
+  animation: varInkBrush 0.58s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.chibi-stage-slot {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto;
+  overflow: hidden;
+  z-index: 14;
+}
+
+.chibi-stage-slot.is-hero {
+  width: min(210px, 68vw);
+  height: clamp(98px, 24vw, 126px);
+}
+
+.chibi-stage-slot.is-compact {
+  width: 64px;
+  height: 60px;
+  flex-shrink: 0;
+}
+
+.chibi-waapi-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.chibi-tap-btn {
+  min-width: 48px;
+  min-height: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border-radius: 50%;
+}
+
+.chibi-stage-slot.is-hero .chibi-svg {
+  width: clamp(96px, 24vw, 122px);
+  height: clamp(96px, 24vw, 122px);
+}
+
+.chibi-stage-slot.is-compact .chibi-svg {
+  width: 58px;
+  height: 58px;
+}
+
+.sidekick-wrap {
+  width: 44px;
+  height: 54px;
+  margin-left: -6px;
+  margin-top: -18px;
+  pointer-events: none;
+  transition: transform 0.25s ease-out;
+}
+
+@keyframes chibiSingMouth {
+  0%, 100% { transform: scaleY(0.45); }
+  50% { transform: scaleY(1.08); }
+}
+
+.chibi-mouth--singing {
+  animation: chibiSingMouth 0.55s ease-in-out infinite;
+}
+
+@keyframes chibiWaveGesture {
+  0%, 100% { transform: rotate(24deg); }
+  50% { transform: rotate(42deg); }
+}
+
+@keyframes chibiFidgetGesture {
+  0%, 100% { transform: rotate(46deg); }
+  50% { transform: rotate(34deg); }
+}
+
+.gesture-relieved .rig-right-forearm {
+  animation: chibiWaveGesture 1.3s ease-in-out infinite;
+}
+
+.gesture-nervous .rig-right-forearm {
+  animation: chibiFidgetGesture 0.85s ease-in-out infinite;
+}
+
+/* Chibi character idle + pose animations */
+@keyframes chibiSquashStretchA {
+  0% {
+    transform: scale(1, 1);
+  }
+
+  25% {
+    transform: scale(1.12, 0.88);
+  }
+
+  55% {
+    transform: scale(0.93, 1.09);
+  }
+
+  80% {
+    transform: scale(1.03, 0.97);
+  }
+
+  100% {
+    transform: scale(1, 1);
+  }
+}
+
+@keyframes chibiSquashStretchB {
+  0% {
+    transform: scale(1, 1);
+  }
+
+  25% {
+    transform: scale(1.11, 0.89);
+  }
+
+  55% {
+    transform: scale(0.94, 1.08);
+  }
+
+  80% {
+    transform: scale(1.02, 0.98);
+  }
+
+  100% {
+    transform: scale(1, 1);
+  }
+}
+
+@keyframes chibiBreathe {
+
+  0%,
+  100% {
+    transform: translateY(0) scaleY(1);
+  }
+
+  50% {
+    transform: translateY(-3px) scaleY(1.015);
+  }
+}
+
+@keyframes chibiHairSway {
+
+  0%,
+  100% {
+    transform: rotate(-1.2deg);
+  }
+
+  50% {
+    transform: rotate(1.6deg);
+  }
+}
+
+@keyframes chibiBlink {
+
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+
+  96% {
+    transform: scaleY(0.08);
+  }
+}
+
+@keyframes chibiBow {
+
+  0%,
+  100% {
+    transform: translateY(2px) rotate(-5deg);
+  }
+
+  50% {
+    transform: translateY(5px) rotate(-9deg);
+  }
+}
+
+@keyframes chibiLaughBounce {
+
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes sidekickHover {
+
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(-3deg);
+  }
+
+  50% {
+    transform: translate(3px, -6px) rotate(4deg);
+  }
+}
+
+@keyframes wingFlutter {
+
+  0%,
+  100% {
+    transform: scaleY(1);
+  }
+
+  50% {
+    transform: scaleY(0.7);
+  }
+}
+
+@keyframes popHeartFloat {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 0) scale(0.5);
+  }
+
+  25% {
+    opacity: 1;
+    transform: translate(-50%, -14px) scale(1.1);
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -40px) scale(0.9);
+  }
+}
+
+@keyframes steamCurl {
+  0% {
+    opacity: 0;
+    transform: translateY(4px) scaleX(0.9);
+  }
+
+  40% {
+    opacity: 0.72;
+  }
+
+  100% {
+    opacity: 0;
+    transform: translateY(-16px) scaleX(1.1);
+  }
+}
+
+@keyframes paperPlaneGlide {
+  0% {
+    opacity: 0;
+    transform: translate(-30px, 16px) rotate(-10deg) scale(0.85);
+  }
+
+  15% {
+    opacity: 0.9;
+  }
+
+  85% {
+    opacity: 0.85;
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate(calc(100vw + 40px), -50px) rotate(6deg) scale(1);
+  }
+}
+
+.chibi-squash-a {
+  transform-origin: 90px 155px;
+  animation: chibiSquashStretchA 0.46s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.chibi-squash-b {
+  transform-origin: 90px 155px;
+  animation: chibiSquashStretchB 0.46s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.chibi-body-group {
+  transform-origin: 90px 145px;
+  animation: chibiBreathe 3.4s ease-in-out infinite;
+}
+
+.chibi-hair-group {
+  transform-origin: 90px 58px;
+  animation: chibiHairSway 4.6s ease-in-out infinite;
+}
+
+.chibi-eye-blink {
+  transform-origin: center;
+  transform-box: fill-box;
+  animation: chibiBlink 4.2s ease-in-out infinite;
+}
+
+.mood-sorry-bow .chibi-body-group {
+  animation: chibiBow 2.2s ease-in-out infinite;
+}
+
+.mood-laughing .chibi-body-group {
+  animation: chibiLaughBounce 0.9s ease-in-out infinite;
+}
+
+.sidekick-wrap {
+  animation: sidekickHover 3.1s ease-in-out infinite;
+}
+
+.sidekick-wing {
+  transform-origin: center;
+  transform-box: fill-box;
+  animation: wingFlutter 0.7s ease-in-out infinite;
+}
+
+/* ==========================================================================
+   LETTER CHAPTERS (contain: layout paint, shared IO + view() enhancement)
+   ========================================================================== */
+
+.sorry-chapter-card {
+  contain: layout paint;
+  background: var(--cream);
+  color: #162626;
+  border-radius: 20px;
+  border: 2px solid rgba(232, 182, 92, 0.72);
+  box-shadow: 4px 5px 0 rgba(169, 191, 160, 0.38);
+  padding: 24px 20px;
+  position: relative;
+  overflow: hidden;
+  scroll-snap-align: start;
+  opacity: 0;
+  transition: transform 0.52s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.42s ease, clip-path 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sorry-chapter-card.reveal-wipe-diagonal {
+  clip-path: polygon(0 0, 0 0, 0 100%, 0 100%);
+  transform: translateY(12px);
+}
+
+.sorry-chapter-card.reveal-slide-tilt {
+  transform: translateX(-16px) rotate(-1deg);
+}
+
+.sorry-chapter-card.reveal-ink-bloom {
+  clip-path: circle(12% at 50% 50%);
+  transform: scale(0.95);
+}
+
+.sorry-chapter-card.reveal-parallax-lines {
+  transform: translateY(20px) scale(0.97);
+}
+
+.sorry-chapter-card.reveal-mask-curtain {
+  clip-path: inset(0 0 100% 0);
+  transform: translateY(8px);
+}
+
+.sorry-chapter-card.is-visible {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%);
+}
+
+.sorry-chapter-card.reveal-ink-bloom.is-visible {
+  clip-path: circle(130% at 50% 50%);
+}
+
+.sorry-chapter-card.reveal-mask-curtain.is-visible {
+  clip-path: inset(0 0 0% 0);
+}
+
+@keyframes chapterViewParallax {
+  from {
+    transform: translateY(18px);
+    opacity: 0.7;
+  }
+
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@supports (animation-timeline: view()) {
+  .sorry-chapter-card.reveal-parallax-lines {
+    opacity: 1;
+    transform: none;
+    animation: chapterViewParallax linear both;
+    animation-timeline: view();
+    animation-range: entry 0% cover 28%;
+  }
+}
+
+/* Reduced motion accessibility: soften, never erase */
+@media (prefers-reduced-motion: reduce) {
+  .sorry-root.is-entering {
+    animation: none !important;
+    clip-path: none !important;
+  }
+
+  .sorry-curtain-left,
+  .sorry-curtain-right,
+  .sorry-impact-burst,
+  .sorry-speed-lines {
+    display: none !important;
+  }
+
+  .sorry-screen-shake,
+  .chibi-body-group,
+  .chibi-hair-group,
+  .chibi-mouth--singing,
+  .gesture-relieved .rig-right-forearm,
+  .gesture-nervous .rig-right-forearm,
+  .sidekick-wrap,
+  .sidekick-wing {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+
+  .lyric-word-rise,
+  .lyric-letter-stagger,
+  .lyric-variant-blur-sharp,
+  .lyric-variant-clip-wipe,
+  .lyric-variant-skew-slide,
+  .lyric-variant-scale-pop,
+  .lyric-variant-karaoke-fill,
+  .lyric-variant-scroll-unroll,
+  .lyric-variant-ink-brush {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+    clip-path: none !important;
+    transition: opacity 0.3s ease !important;
+  }
+
+  .sorry-chapter-card {
+    clip-path: none !important;
+    transform: none !important;
+    animation: none !important;
+    transition: opacity 0.35s ease !important;
+  }
+}

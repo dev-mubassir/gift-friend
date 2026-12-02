@@ -9,13 +9,14 @@ An elegant, mobile-first interactive digital keepsake created as a personal frie
 1. **Screen 1: Welcoming Scene**
    - Opening heading: *"A little surprise for you! 🌷"*
    - Subtitle: *"Because even the strongest people deserve a little encouragement sometimes."*
-   - Volume notice: *"Before we begin, turn your volume up and get comfortable. A little surprise is waiting for you!"*
    - Button: *"Let's begin! ♡"*
+   - Secret hint pill below the button: *"A second little page is waiting for you. Secret code: 1212"*
 
 2. **Screen 2: Secret Keypad**
-   - Passcode: **`5656`** with blooming flower bud indicators.
+   - Passcode **`5656`**: opens the Botanical Garden & Sports Encouragement experience.
+   - Passcode **`1212`**: opens the code-split *"Dil se Maafi"* night-sky experience (`src/sorry/`).
    - Message: *"One little secret stands between you and your surprise."*
-   - Custom keypad with vibration feedback on mobile, reset, and backspace.
+   - Custom keypad with blooming flower-bud indicators, vibration feedback on mobile, reset, and backspace.
 
 3. **Screen 3: Magical Entrance & Music Seeking (1:20 / 80s)**
    - Persistent background playback of Alfaz's track starts precisely at **1 minute 20 seconds (80 seconds)**.
@@ -56,6 +57,13 @@ An elegant, mobile-first interactive digital keepsake created as a personal frie
 9. **Persistent Music Player**
    - Floating frosted capsule with Play/Pause, Mute, animated equalizer bars, and song title.
    - Gracefully handles browser restrictions and seeks to 80s seamlessly.
+
+10. **Code-Split "Dil se Maafi" Page (`1212`) & Preview Hooks**
+   - Dynamically imported via `React.lazy(() => import('./sorry/SorryPage'))` so the main garden bundle stays lightweight.
+   - Centralized audio director (`src/audio/audioDirector.js`) ensures only one song plays at any moment, predicts the song at boot, preloads while on the numpad, loops seamlessly back to the start offset, and auto-recovers from unexpected pauses.
+   - Visit-based song selection (`localStorage` `sorry_state` = `{ count, song, lastSeen }`): first visit plays *Bulleya* from `40s` (starlit teal night + lanterns); reloading within `120s` keeps the same song; returning after `120s+` advances to *Dagabaaz Re* from `80s` (warm golden dusk + paper planes + chai cup).
+   - **Preview URL Hooks**: append `?preview=bulleya` or `?preview=dagabaaz` to force either song when `1212` is entered without reading or writing `sorry_state`. Use `?debug=moods` to display a compact mood/gesture trigger bar without touching `sorry_state`.
+   - Original Words Engine (`src/sorry/words/bulleya.json` and `dagabaaz-re.json`) drives `requestAnimationFrame`-synced words, mood expressions, and continuous sticky-ribbon + chapter scrolling.
 
 ---
 
