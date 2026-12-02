@@ -489,6 +489,26 @@ export default function SorryPage({ transitionOrigin, onBackToWelcome }) {
           >
             impact
           </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (inLetterZone) {
+                stickyChibiRef.current?.triggerTap();
+              } else {
+                heroChibiRef.current?.triggerTap();
+              }
+            }}
+            style={{
+              padding: '3px 7px',
+              borderRadius: '9999px',
+              background: '#A9BFA0',
+              color: '#0E2B2B',
+              fontSize: '0.66rem',
+              fontWeight: 700,
+            }}
+          >
+            tap
+          </button>
         </div>
       )}
 

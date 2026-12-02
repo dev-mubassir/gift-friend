@@ -8,6 +8,15 @@ const ENTRANCE_STYLES = [
   'hop-bounce',
 ];
 
+const TAP_VARIANTS = [
+  'palms-peek',
+  'sleeve-paws',
+  'turn-cheeks',
+  'giggle-cover',
+];
+
+const TAP_SFX_OPTIONS = ['arre!', 'hehe', 'uff...'];
+
 const MOOD_TO_DEFAULT_GESTURE = {
   nervous: 'nervous',
   'sorry-bow': 'sorry',
@@ -22,6 +31,15 @@ const MOOD_TO_DEFAULT_GESTURE = {
 function resolveGesture(moodId, explicitGesture) {
   if (explicitGesture) return explicitGesture;
   return MOOD_TO_DEFAULT_GESTURE[moodId] || 'sincere';
+}
+
+function isIOSDevice() {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  return (
+    /iPad|iPhone|iPod/.test(ua) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  );
 }
 
 const GESTURE_TRANSFORMS = {
@@ -107,6 +125,66 @@ const GESTURE_TRANSFORMS = {
   },
 };
 
+function getTapArmPose(variant, phase) {
+  if (phase === 'idle' || phase === 'anticipate' || phase === 'recover') {
+    return null;
+  }
+  const isPeek = phase === 'peek';
+
+  switch (variant) {
+    case 'palms-peek':
+      return isPeek
+        ? {
+            lUpper: 'translate3d(-12px, -10px, 0) rotate(-130deg)',
+            lFore: 'rotate(-28deg)',
+            rUpper: 'translate3d(8px, -16px, 0) rotate(142deg)',
+            rFore: 'rotate(35deg)',
+          }
+        : {
+            lUpper: 'translate3d(-8px, -16px, 0) rotate(-142deg)',
+            lFore: 'rotate(-35deg)',
+            rUpper: 'translate3d(8px, -16px, 0) rotate(142deg)',
+            rFore: 'rotate(35deg)',
+          };
+    case 'sleeve-paws':
+      return isPeek
+        ? {
+            lUpper: 'translate3d(-12px, -8px, 0) rotate(-128deg)',
+            lFore: 'rotate(-28deg)',
+            rUpper: 'translate3d(7px, -13px, 0) rotate(142deg)',
+            rFore: 'rotate(35deg)',
+          }
+        : {
+            lUpper: 'translate3d(-7px, -13px, 0) rotate(-142deg)',
+            lFore: 'rotate(-35deg)',
+            rUpper: 'translate3d(7px, -13px, 0) rotate(142deg)',
+            rFore: 'rotate(35deg)',
+          };
+    case 'turn-cheeks':
+      return isPeek
+        ? {
+            lUpper: 'translate3d(-11px, -7px, 0) rotate(-128deg)',
+            lFore: 'rotate(-26deg)',
+            rUpper: 'translate3d(11px, -7px, 0) rotate(128deg)',
+            rFore: 'rotate(26deg)',
+          }
+        : {
+            lUpper: 'translate3d(-10px, -8px, 0) rotate(-134deg)',
+            lFore: 'rotate(-30deg)',
+            rUpper: 'translate3d(10px, -8px, 0) rotate(134deg)',
+            rFore: 'rotate(30deg)',
+          };
+    case 'giggle-cover':
+    default:
+      return {
+        lUpper: 'translate3d(-2px, -6px, 0) rotate(-125deg)',
+        lFore: 'rotate(-42deg)',
+        rUpper: 'translate3d(2px, -6px, 0) rotate(125deg)',
+        rFore: 'rotate(42deg)',
+      };
+  }
+}
+
 function getHideKeyframes(entranceStyle) {
   if (entranceStyle === 'slide-left' || entranceStyle === 'peek-side') {
     return [
@@ -168,13 +246,8 @@ function getEnterKeyframes(entranceStyle) {
 
 /**
  * Rigged Live Chibi Boy in Casual Hoodie + Origami Bird Sidekick with Dumbbell Charm.
- * Features:
- * - Articulated parts with exact transform-origins
- * - WAAPI mood-change hide -> expression swap -> spring re-entry (5 non-repeating styles)
- * - Quiet-moment shy peek after 11.5s without mood changes
- * - Pupils & head tilt tracking the reading dot
- * - Random 3-6s blink, calm sing-along mouth during highlight, 10 friend-only hand gestures
- * - Pauses WAAPI animations cleanly when document.hidden
+ * Includes the 5-stage Shy Tap Reaction (4 non-repeating variants + flustered escalation).
+ * Zero hearts anywhere in the reaction — warm, respectful shy-friend body language only.
  */
 const ChibiCharacter = React.memo(
   React.forwardRef(function ChibiCharacter(
@@ -191,18 +264,30 @@ const ChibiCharacter = React.memo(
     const [displayedGesture, setDisplayedGesture] = useState(() => resolveGesture(moodId, gesture));
     const [lastEntrance, setLastEntrance] = useState('hop-bounce');
     const [isShyPeeking, setIsShyPeeking] = useState(false);
-    const [tapHearts, setTapHearts] = useState([]);
-    const [tapBlush, setTapBlush] = useState(false);
+
+    // Shy tap reaction state
+    // tapPhase: 'idle' | 'anticipate' | 'hide' | 'peek' | 'recover' | 'flustered'
+    const [tapPhase, setTapPhase] = useState('idle');
+    const [tapVariant, setTapVariant] = useState('palms-peek');
+    const [tapSfx, setTapSfx] = useState('');
+    const [blushFadeActive, setBlushFadeActive] = useState(false);
 
     const stageAnimRef = useRef(null);
+    const torsoAnimRef = useRef(null);
     const eyesGroupRef = useRef(null);
     const pupilsGroupRef = useRef(null);
     const headTiltRef = useRef(null);
+    const blushGroupRef = useRef(null);
     const sidekickRef = useRef(null);
 
     const masterAnimRef = useRef(null);
+    const tapAnimRef = useRef(null);
+    const blushAnimRef = useRef(null);
     const blinkAnimRef = useRef(null);
+
     const entranceIdxRef = useRef(0);
+    const tapVariantIdxRef = useRef(-1);
+    const tapSfxIdxRef = useRef(0);
     const mountedRef = useRef(true);
     const lastMoodChangeRef = useRef(0);
     const isTransitioningRef = useRef(false);
@@ -210,26 +295,54 @@ const ChibiCharacter = React.memo(
     const prevGesturePropRef = useRef(resolveGesture(moodId, gesture));
     const lastGazeNormRef = useRef(-99);
 
+    const tapPhaseRef = useRef('idle');
+    const tapTimestampsRef = useRef([]);
+    const queuedTapRef = useRef(false);
+    const cooldownUntilRef = useRef(0);
+    const tapTimersRef = useRef([]);
+    const pointerDownPosRef = useRef(null);
+    const pendingMoodTimerRef = useRef(null);
+    const startShyTapSequenceRef = useRef(null);
+
     const targetGesture = resolveGesture(moodId, gesture);
+
+    const clearTapTimers = useCallback(() => {
+      tapTimersRef.current.forEach((id) => window.clearTimeout(id));
+      tapTimersRef.current = [];
+    }, []);
+
+    const scheduleTapTimer = useCallback((fn, ms) => {
+      const id = window.setTimeout(fn, ms);
+      tapTimersRef.current.push(id);
+      return id;
+    }, []);
 
     useEffect(() => {
       mountedRef.current = true;
       lastMoodChangeRef.current = performance.now();
       return () => {
         mountedRef.current = false;
+        clearTapTimers();
+        if (pendingMoodTimerRef.current) window.clearTimeout(pendingMoodTimerRef.current);
         masterAnimRef.current?.cancel();
+        tapAnimRef.current?.cancel();
+        blushAnimRef.current?.cancel();
         blinkAnimRef.current?.cancel();
       };
-    }, []);
+    }, [clearTapTimers]);
 
     // Pause / resume active WAAPI timelines when document.hidden changes
     useEffect(() => {
       const onVis = () => {
         if (document.hidden) {
           masterAnimRef.current?.pause();
+          tapAnimRef.current?.pause();
+          blushAnimRef.current?.pause();
           blinkAnimRef.current?.pause();
         } else {
           masterAnimRef.current?.play();
+          tapAnimRef.current?.play();
+          blushAnimRef.current?.play();
           blinkAnimRef.current?.play();
         }
       };
@@ -237,7 +350,7 @@ const ChibiCharacter = React.memo(
       return () => document.removeEventListener('visibilitychange', onVis);
     }, []);
 
-    // Random blink every 3-6s via WAAPI (skip on compact duplicate when main hero exists)
+    // Random blink every 3-6s via WAAPI (paused during hide/peek)
     useEffect(() => {
       if (compact) return undefined;
       let timerId = null;
@@ -245,7 +358,12 @@ const ChibiCharacter = React.memo(
         const delay = 3000 + Math.random() * 3000;
         timerId = window.setTimeout(() => {
           if (!mountedRef.current) return;
-          if (!document.hidden && eyesGroupRef.current && typeof eyesGroupRef.current.animate === 'function') {
+          if (
+            !document.hidden &&
+            tapPhaseRef.current === 'idle' &&
+            eyesGroupRef.current &&
+            typeof eyesGroupRef.current.animate === 'function'
+          ) {
             blinkAnimRef.current?.cancel();
             blinkAnimRef.current = eyesGroupRef.current.animate(
               [
@@ -267,7 +385,9 @@ const ChibiCharacter = React.memo(
 
     const runShyPeek = useCallback(() => {
       const el = stageAnimRef.current;
-      if (!el || typeof el.animate !== 'function' || isTransitioningRef.current) return;
+      if (!el || typeof el.animate !== 'function' || isTransitioningRef.current || tapPhaseRef.current !== 'idle') {
+        return;
+      }
       if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
       masterAnimRef.current?.cancel();
@@ -299,7 +419,7 @@ const ChibiCharacter = React.memo(
     const triggerImpactEmphasis = useCallback(() => {
       const el = stageAnimRef.current;
       if (!el || typeof el.animate !== 'function') return;
-      if (isTransitioningRef.current) return;
+      if (isTransitioningRef.current || tapPhaseRef.current !== 'idle') return;
 
       masterAnimRef.current?.cancel();
       const anim = el.animate(
@@ -325,11 +445,306 @@ const ChibiCharacter = React.memo(
       }
     }, []);
 
-    // Expose live reading-dot gaze + debug triggers via imperative ref (zero React re-renders!)
+    const fastForwardTapReaction = useCallback(() => {
+      clearTapTimers();
+      tapAnimRef.current?.cancel();
+      queuedTapRef.current = false;
+      tapPhaseRef.current = 'recover';
+      setTapPhase('recover');
+      setTapSfx('');
+      scheduleTapTimer(() => {
+        if (!mountedRef.current) return;
+        tapPhaseRef.current = 'idle';
+        setTapPhase('idle');
+      }, 220);
+    }, [clearTapTimers, scheduleTapTimer]);
+
+    const runFlusteredEscalation = useCallback(() => {
+      clearTapTimers();
+      tapAnimRef.current?.cancel();
+      masterAnimRef.current?.cancel();
+      queuedTapRef.current = false;
+      tapTimestampsRef.current = [];
+
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      tapPhaseRef.current = 'flustered';
+      setTapPhase('flustered');
+      setTapVariant('turn-cheeks');
+      setTapSfx('uff...');
+      setBlushFadeActive(false);
+
+      if (blushGroupRef.current && typeof blushGroupRef.current.animate === 'function') {
+        blushAnimRef.current?.cancel();
+        blushAnimRef.current = blushGroupRef.current.animate(
+          [{ opacity: 0.3 }, { opacity: 1 }],
+          { duration: 180, fill: 'forwards' }
+        );
+      }
+
+      const el = stageAnimRef.current;
+      if (!reducedMotion && el && typeof el.animate === 'function') {
+        isTransitioningRef.current = true;
+        const anim = el.animate(
+          [
+            { transform: 'translate3d(0, 0, 0) rotate(0deg)' },
+            { transform: 'translate3d(-128%, 8px, 0) rotate(-9deg)', offset: 0.18 },
+            { transform: 'translate3d(-128%, 8px, 0) rotate(-9deg)', offset: 0.48 },
+            { transform: 'translate3d(-34%, 2px, 0) rotate(5deg)', offset: 0.66 },
+            { transform: 'translate3d(-34%, 2px, 0) rotate(5deg)', offset: 0.84 },
+            { transform: 'translate3d(0, 0, 0) rotate(0deg)' },
+          ],
+          { duration: 2100, easing: 'cubic-bezier(0.34, 1.2, 0.64, 1)' }
+        );
+        masterAnimRef.current = anim;
+        anim.finished
+          .then(() => {
+            if (!mountedRef.current) return;
+            isTransitioningRef.current = false;
+          })
+          .catch(() => {
+            isTransitioningRef.current = false;
+          });
+      }
+
+      // Recover & enter 600ms post-escalation cooldown
+      scheduleTapTimer(() => {
+        if (!mountedRef.current) return;
+        setTapSfx('');
+        tapPhaseRef.current = 'recover';
+        setTapPhase('recover');
+        setBlushFadeActive(true);
+        if (blushGroupRef.current && typeof blushGroupRef.current.animate === 'function') {
+          blushAnimRef.current?.cancel();
+          blushAnimRef.current = blushGroupRef.current.animate(
+            [{ opacity: 0.9 }, { opacity: 0.28, offset: 0.5 }, { opacity: 0 }],
+            { duration: 2000, easing: 'ease-out', fill: 'forwards' }
+          );
+        }
+        cooldownUntilRef.current = Date.now() + 1050;
+        scheduleTapTimer(() => {
+          if (!mountedRef.current) return;
+          queuedTapRef.current = false;
+          tapPhaseRef.current = 'idle';
+          setTapPhase('idle');
+        }, 450);
+        scheduleTapTimer(() => {
+          if (mountedRef.current) setBlushFadeActive(false);
+        }, 2050);
+      }, reducedMotion ? 1100 : 1950);
+    }, [clearTapTimers, scheduleTapTimer]);
+
+    const startShyTapSequence = useCallback(
+      (forcedVariant = null) => {
+        if (!mountedRef.current || isTransitioningRef.current) return;
+        clearTapTimers();
+        tapAnimRef.current?.cancel();
+
+        const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+        // Pick next non-repeating variant
+        let chosenVariant = forcedVariant;
+        if (!chosenVariant) {
+          tapVariantIdxRef.current = (tapVariantIdxRef.current + 1) % TAP_VARIANTS.length;
+          chosenVariant = TAP_VARIANTS[tapVariantIdxRef.current];
+        }
+        setTapVariant(chosenVariant);
+
+        // Pick Hinglish SFX ("arre!", "hehe", "uff...")
+        const nextSfxIdx = (tapSfxIdxRef.current + 1 + Math.floor(Math.random() * 2)) % TAP_SFX_OPTIONS.length;
+        tapSfxIdxRef.current = nextSfxIdx;
+        setTapSfx(TAP_SFX_OPTIONS[nextSfxIdx]);
+
+        // Stage 1: Anticipation (tiny squash ~80ms, wide eyes, head jerks back slightly)
+        tapPhaseRef.current = 'anticipate';
+        setTapPhase('anticipate');
+        setBlushFadeActive(false);
+
+        if (!reducedMotion && stageAnimRef.current && typeof stageAnimRef.current.animate === 'function') {
+          tapAnimRef.current = stageAnimRef.current.animate(
+            [
+              { transform: 'translate3d(0, 0, 0) scale(1, 1)' },
+              { transform: 'translate3d(0, 3px, 0) scale(1.07, 0.91)' },
+              { transform: 'translate3d(0, 0, 0) scale(1, 1)' },
+            ],
+            { duration: 90, easing: 'ease-out' }
+          );
+        }
+
+        // Stage 2: Anime blush fades in with pulse
+        if (blushGroupRef.current && typeof blushGroupRef.current.animate === 'function') {
+          blushAnimRef.current?.cancel();
+          blushAnimRef.current = blushGroupRef.current.animate(
+            [
+              { opacity: 0.25 },
+              { opacity: 0.96, offset: 0.25 },
+              { opacity: 0.78, offset: 0.55 },
+              { opacity: 0.96, offset: 0.8 },
+              { opacity: 0.88 },
+            ],
+            { duration: 1400, easing: 'ease-in-out', fill: 'forwards' }
+          );
+        }
+
+        // Stage 3: Hide face (forearms rise + shoulders lift + 2deg shy sway / giggle shoulder shake)
+        scheduleTapTimer(() => {
+          if (!mountedRef.current) return;
+          tapPhaseRef.current = 'hide';
+          setTapPhase('hide');
+
+          if (!reducedMotion && torsoAnimRef.current && typeof torsoAnimRef.current.animate === 'function') {
+            if (chosenVariant === 'giggle-cover') {
+              tapAnimRef.current = torsoAnimRef.current.animate(
+                [
+                  { transform: 'translate3d(0, 0, 0)' },
+                  { transform: 'translate3d(0, -3px, 0)', offset: 0.16 },
+                  { transform: 'translate3d(0, 1.5px, 0)', offset: 0.32 },
+                  { transform: 'translate3d(0, -3px, 0)', offset: 0.48 },
+                  { transform: 'translate3d(0, 1.5px, 0)', offset: 0.64 },
+                  { transform: 'translate3d(0, -2.5px, 0)', offset: 0.82 },
+                  { transform: 'translate3d(0, 0, 0)' },
+                ],
+                { duration: 950, easing: 'ease-in-out' }
+              );
+            } else {
+              tapAnimRef.current = torsoAnimRef.current.animate(
+                [
+                  { transform: 'translate3d(0, 0, 0) rotate(0deg)' },
+                  { transform: 'translate3d(0, -3px, 0) rotate(-2deg)', offset: 0.3 },
+                  { transform: 'translate3d(0, -2px, 0) rotate(2deg)', offset: 0.7 },
+                  { transform: 'translate3d(0, 0, 0) rotate(0deg)' },
+                ],
+                { duration: 1050, easing: 'ease-in-out' }
+              );
+            }
+          }
+
+          if (sidekickRef.current && typeof sidekickRef.current.animate === 'function' && !reducedMotion) {
+            sidekickRef.current.animate(
+              [
+                { transform: 'translate3d(0, 0, 0) rotate(0deg)' },
+                { transform: 'translate3d(2px, -6px, 0) rotate(-8deg)', offset: 0.5 },
+                { transform: 'translate3d(0, 0, 0) rotate(0deg)' },
+              ],
+              { duration: 750, easing: 'ease-out' }
+            );
+          }
+        }, reducedMotion ? 20 : 90);
+
+        // Stage 4: Peek (hold hide ~850ms -> fingers/sleeves part or head turns slightly, 1 eye peeks then looks away)
+        scheduleTapTimer(() => {
+          if (!mountedRef.current) return;
+          tapPhaseRef.current = 'peek';
+          setTapPhase('peek');
+          if (pupilsGroupRef.current) {
+            pupilsGroupRef.current.style.transform = 'translate3d(0px, 0px, 0)';
+            scheduleTapTimer(() => {
+              if (mountedRef.current && pupilsGroupRef.current && tapPhaseRef.current === 'peek') {
+                pupilsGroupRef.current.style.transform = 'translate3d(2.6px, 0.5px, 0)';
+              }
+            }, 260);
+          }
+        }, reducedMotion ? 700 : 960);
+
+        // Stage 5: Recover (hands lower smoothly 450ms ease-out, half-smile, blush fades gently over 2s)
+        scheduleTapTimer(() => {
+          if (!mountedRef.current) return;
+          tapPhaseRef.current = 'recover';
+          setTapPhase('recover');
+          setTapSfx('');
+          setBlushFadeActive(true);
+
+          if (blushGroupRef.current && typeof blushGroupRef.current.animate === 'function') {
+            blushAnimRef.current?.cancel();
+            blushAnimRef.current = blushGroupRef.current.animate(
+              [{ opacity: 0.85 }, { opacity: 0.25, offset: 0.55 }, { opacity: 0 }],
+              { duration: 2000, easing: 'ease-out', fill: 'forwards' }
+            );
+          }
+
+          scheduleTapTimer(() => {
+            if (!mountedRef.current) return;
+            tapPhaseRef.current = 'idle';
+            setTapPhase('idle');
+            if (queuedTapRef.current) {
+              queuedTapRef.current = false;
+              startShyTapSequenceRef.current?.();
+            }
+          }, 450);
+
+          scheduleTapTimer(() => {
+            if (mountedRef.current) setBlushFadeActive(false);
+          }, 2020);
+        }, reducedMotion ? 1350 : 1620);
+      },
+      [clearTapTimers, scheduleTapTimer]
+    );
+
+    useEffect(() => {
+      startShyTapSequenceRef.current = startShyTapSequence;
+    }, [startShyTapSequence]);
+
+    const handleCharacterTap = useCallback(() => {
+      const now = Date.now();
+      if (now < cooldownUntilRef.current) return;
+
+      if (!isIOSDevice() && typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        navigator.vibrate(12);
+      }
+
+      // Record tap in 4s escalation window
+      const recent = tapTimestampsRef.current.filter((t) => now - t <= 4000);
+      recent.push(now);
+      tapTimestampsRef.current = recent;
+
+      if (recent.length >= 3) {
+        runFlusteredEscalation();
+        return;
+      }
+
+      if (tapPhaseRef.current !== 'idle') {
+        // Mid-reaction tap: queue 1 follow-up (never restart) + subtle blush pulse
+        queuedTapRef.current = true;
+        if (blushGroupRef.current && typeof blushGroupRef.current.animate === 'function') {
+          blushGroupRef.current.animate(
+            [{ opacity: 0.82 }, { opacity: 1 }, { opacity: 0.86 }],
+            { duration: 260, easing: 'ease-in-out' }
+          );
+        }
+        return;
+      }
+
+      startShyTapSequence();
+    }, [runFlusteredEscalation, startShyTapSequence]);
+
+    const handlePointerDown = (e) => {
+      if (e.button !== undefined && e.button > 0) return;
+      pointerDownPosRef.current = {
+        id: e.pointerId,
+        x: e.clientX,
+        y: e.clientY,
+      };
+    };
+
+    const handlePointerCancel = () => {
+      pointerDownPosRef.current = null;
+    };
+
+    const handlePointerUp = (e) => {
+      const down = pointerDownPosRef.current;
+      pointerDownPosRef.current = null;
+      if (!down || down.id !== e.pointerId) return;
+      const dist = Math.hypot(e.clientX - down.x, e.clientY - down.y);
+      if (dist > 10) return; // Scrolling / swiping over character must NOT trigger tap reaction
+      handleCharacterTap();
+    };
+
+    // Expose live reading-dot gaze + debug triggers via imperative ref
     useImperativeHandle(
       ref,
       () => ({
         setGaze(normX) {
+          // Pause reading-dot gaze & head tracking during hide/peek/flustered
+          if (tapPhaseRef.current !== 'idle') return;
           const clamped = Math.max(-1, Math.min(1, normX));
           if (Math.abs(clamped - lastGazeNormRef.current) < 0.05) return;
           lastGazeNormRef.current = clamped;
@@ -346,11 +761,12 @@ const ChibiCharacter = React.memo(
         },
         triggerShyPeek: runShyPeek,
         triggerImpact: triggerImpactEmphasis,
+        triggerTap: handleCharacterTap,
       }),
-      [displayedGesture, runShyPeek, triggerImpactEmphasis]
+      [displayedGesture, runShyPeek, triggerImpactEmphasis, handleCharacterTap]
     );
 
-    // Mood-change choreography: hide (~240ms ease-in) -> swap expression -> re-enter (680-760ms spring)
+    // Mood-change choreography: if a tap reaction is running mid-mood-change, fast-forward it in ~250ms first
     useEffect(() => {
       const moodChanged = prevMoodPropRef.current !== moodId;
       const gestureChanged = prevGesturePropRef.current !== targetGesture;
@@ -361,80 +777,89 @@ const ChibiCharacter = React.memo(
       prevGesturePropRef.current = targetGesture;
       lastMoodChangeRef.current = performance.now();
 
-      if (!moodChanged) {
-        // Gesture-only swap without full hide/re-enter
-        const t = window.setTimeout(() => setDisplayedGesture(targetGesture), 0);
-        return () => window.clearTimeout(t);
-      }
+      const executeMoodChange = () => {
+        if (!mountedRef.current) return;
+        if (!moodChanged) {
+          setDisplayedGesture(targetGesture);
+          return;
+        }
 
-      const el = stageAnimRef.current;
-      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      if (!el || typeof el.animate !== 'function' || reducedMotion || compact) {
-        const t = window.setTimeout(() => {
+        const el = stageAnimRef.current;
+        const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (!el || typeof el.animate !== 'function' || reducedMotion || compact) {
           setDisplayedMood(moodId);
           setDisplayedGesture(targetGesture);
-        }, 0);
-        return () => window.clearTimeout(t);
-      }
+          return;
+        }
 
-      // Pick next entrance style (never repeating twice in a row)
-      entranceIdxRef.current = (entranceIdxRef.current + 1) % ENTRANCE_STYLES.length;
-      const nextEntrance = ENTRANCE_STYLES[entranceIdxRef.current];
+        entranceIdxRef.current = (entranceIdxRef.current + 1) % ENTRANCE_STYLES.length;
+        const nextEntrance = ENTRANCE_STYLES[entranceIdxRef.current];
 
-      masterAnimRef.current?.cancel();
-      isTransitioningRef.current = true;
-      setIsShyPeeking(false);
+        masterAnimRef.current?.cancel();
+        isTransitioningRef.current = true;
+        setIsShyPeeking(false);
 
-      const hideAnim = el.animate(getHideKeyframes(nextEntrance), {
-        duration: 240,
-        easing: 'ease-in',
-        fill: 'forwards',
-      });
-      masterAnimRef.current = hideAnim;
+        const hideAnim = el.animate(getHideKeyframes(nextEntrance), {
+          duration: 240,
+          easing: 'ease-in',
+          fill: 'forwards',
+        });
+        masterAnimRef.current = hideAnim;
 
-      hideAnim.finished
-        .then(() => {
-          if (!mountedRef.current) return;
-          setDisplayedMood(moodId);
-          setDisplayedGesture(targetGesture);
-          setLastEntrance(nextEntrance);
-
-          const enterAnim = el.animate(getEnterKeyframes(nextEntrance), {
-            duration: nextEntrance === 'peek-side' || nextEntrance === 'peek-bottom' ? 760 : 680,
-            easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
-            fill: 'none',
-          });
-          masterAnimRef.current = enterAnim;
-          hideAnim.cancel();
-
-          if (sidekickRef.current && typeof sidekickRef.current.animate === 'function') {
-            sidekickRef.current.animate(
-              [
-                { transform: 'translate3d(0, 0, 0) rotate(0deg)' },
-                { transform: 'translate3d(2px, -9px, 0) rotate(6deg)', offset: 0.5 },
-                { transform: 'translate3d(0, 0, 0) rotate(0deg)' },
-              ],
-              { duration: 640, easing: 'ease-out' }
-            );
-          }
-
-          return enterAnim.finished;
-        })
-        .then(() => {
-          if (mountedRef.current) {
-            isTransitioningRef.current = false;
-          }
-        })
-        .catch(() => {
-          if (mountedRef.current) {
-            isTransitioningRef.current = false;
+        hideAnim.finished
+          .then(() => {
+            if (!mountedRef.current) return;
             setDisplayedMood(moodId);
             setDisplayedGesture(targetGesture);
-          }
-        });
+            setLastEntrance(nextEntrance);
 
-      return undefined;
-    }, [moodId, targetGesture, compact]);
+            const enterAnim = el.animate(getEnterKeyframes(nextEntrance), {
+              duration: nextEntrance === 'peek-side' || nextEntrance === 'peek-bottom' ? 760 : 680,
+              easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+              fill: 'none',
+            });
+            masterAnimRef.current = enterAnim;
+            hideAnim.cancel();
+
+            if (sidekickRef.current && typeof sidekickRef.current.animate === 'function') {
+              sidekickRef.current.animate(
+                [
+                  { transform: 'translate3d(0, 0, 0) rotate(0deg)' },
+                  { transform: 'translate3d(2px, -9px, 0) rotate(6deg)', offset: 0.5 },
+                  { transform: 'translate3d(0, 0, 0) rotate(0deg)' },
+                ],
+                { duration: 640, easing: 'ease-out' }
+              );
+            }
+
+            return enterAnim.finished;
+          })
+          .then(() => {
+            if (mountedRef.current) {
+              isTransitioningRef.current = false;
+            }
+          })
+          .catch(() => {
+            if (mountedRef.current) {
+              isTransitioningRef.current = false;
+              setDisplayedMood(moodId);
+              setDisplayedGesture(targetGesture);
+            }
+          });
+      };
+
+      if (tapPhaseRef.current !== 'idle') {
+        fastForwardTapReaction();
+        if (pendingMoodTimerRef.current) window.clearTimeout(pendingMoodTimerRef.current);
+        pendingMoodTimerRef.current = window.setTimeout(executeMoodChange, 250);
+        return () => {
+          if (pendingMoodTimerRef.current) window.clearTimeout(pendingMoodTimerRef.current);
+        };
+      }
+
+      const t = window.setTimeout(executeMoodChange, 0);
+      return () => window.clearTimeout(t);
+    }, [moodId, targetGesture, compact, fastForwardTapReaction]);
 
     // Trigger emphasis pulse on fx === "impact"
     useEffect(() => {
@@ -449,7 +874,9 @@ const ChibiCharacter = React.memo(
     useEffect(() => {
       if (compact) return undefined;
       const intervalId = window.setInterval(() => {
-        if (document.hidden || isTransitioningRef.current || fx === 'impact') return;
+        if (document.hidden || isTransitioningRef.current || tapPhaseRef.current !== 'idle' || fx === 'impact') {
+          return;
+        }
         const idleMs = performance.now() - lastMoodChangeRef.current;
         if (idleMs >= 11500) {
           lastMoodChangeRef.current = performance.now();
@@ -459,31 +886,49 @@ const ChibiCharacter = React.memo(
       return () => window.clearInterval(intervalId);
     }, [compact, fx, runShyPeek]);
 
-    const handleTap = () => {
-      if (typeof navigator !== 'undefined' && navigator.vibrate) {
-        navigator.vibrate(25);
-      }
-      setTapBlush(true);
-      const id = Date.now() + Math.random();
-      setTapHearts((prev) => [...prev.slice(-3), id]);
-      window.setTimeout(() => {
-        setTapHearts((prev) => prev.filter((item) => item !== id));
-      }, 900);
-      window.setTimeout(() => {
-        setTapBlush(false);
-      }, 1050);
-    };
-
+    const isTapActive = tapPhase !== 'idle';
+    const isHidingOrPeeking = tapPhase === 'hide' || tapPhase === 'peek' || tapPhase === 'flustered';
+    const showAnimeBlush = isHidingOrPeeking || tapPhase === 'anticipate' || blushFadeActive;
     const isBow = displayedMood === 'sorry-bow' || displayedGesture === 'sorry';
     const isTeary = displayedMood === 'teary' || displayedGesture === 'teary';
     const isNervous = displayedMood === 'nervous';
-    const isBlush = displayedMood === 'blush' || displayedGesture === 'shy' || tapBlush;
+    const isMoodBlush = displayedMood === 'blush' || displayedGesture === 'shy';
     const isDetermined = displayedMood === 'determined';
     const isRelieved = displayedMood === 'relieved-smile';
     const isLaughing = displayedMood === 'laughing' || displayedGesture === 'laughing';
 
-    const gPose = GESTURE_TRANSFORMS[displayedGesture] || GESTURE_TRANSFORMS.sincere;
-    const isSinging = Boolean(isHighlighting && !isLaughing && !isBow);
+    const basePose = GESTURE_TRANSFORMS[displayedGesture] || GESTURE_TRANSFORMS.sincere;
+    const tapArms = getTapArmPose(tapVariant, tapPhase);
+    const lUpperPose = tapArms ? tapArms.lUpper : basePose.lUpper;
+    const lForePose = tapArms ? tapArms.lFore : basePose.lFore;
+    const rUpperPose = tapArms ? tapArms.rUpper : basePose.rUpper;
+    const rForePose = tapArms ? tapArms.rFore : basePose.rFore;
+
+    // Head & shoulder transforms during anticipation / hide / peek / turn-cheeks
+    let headTransform = `rotate(${basePose.headTiltOffset}deg)`;
+    let torsoTransform = basePose.torso;
+    if (tapPhase === 'anticipate') {
+      headTransform = 'translate3d(0px, -2px, 0) rotate(5deg)';
+    } else if (tapPhase === 'hide' || tapPhase === 'flustered') {
+      torsoTransform = 'translate3d(0px, -3px, 0)';
+      headTransform =
+        tapVariant === 'turn-cheeks' || tapPhase === 'flustered'
+          ? 'translate3d(-6px, 2px, 0) rotate(-14deg)'
+          : 'translate3d(2px, 3px, 0) rotate(6deg)';
+    } else if (tapPhase === 'peek') {
+      torsoTransform = 'translate3d(0px, -2px, 0)';
+      headTransform =
+        tapVariant === 'turn-cheeks'
+          ? 'translate3d(-3px, 1px, 0) rotate(-5deg)'
+          : 'translate3d(1px, 2px, 0) rotate(3deg)';
+    }
+
+    const isSleevePaws = isHidingOrPeeking && tapVariant === 'sleeve-paws';
+    const isPalmsOnFace =
+      isHidingOrPeeking && (tapVariant === 'palms-peek' || tapVariant === 'sleeve-paws');
+
+    // Pause sing-along mouth during tap hide/peek/recover
+    const isSinging = Boolean(isHighlighting && !isTapActive && !isLaughing && !isBow);
 
     return (
       <div
@@ -493,31 +938,29 @@ const ChibiCharacter = React.memo(
         data-entrance={lastEntrance}
         data-singing={isSinging ? 'true' : 'false'}
         data-shy-peek={isShyPeeking ? 'true' : 'false'}
+        data-tap-phase={tapPhase}
+        data-tap-variant={tapVariant}
       >
-        {tapHearts.map((id) => (
-          <span
-            key={id}
-            aria-hidden="true"
-            style={{
-              position: 'absolute',
-              top: '2px',
-              left: '50%',
-              fontSize: compact ? '0.9rem' : '1.1rem',
-              color: '#F2C6CF',
-              pointerEvents: 'none',
-              zIndex: 20,
-              animation: 'popHeartFloat 0.9s ease-out forwards',
-            }}
-          >
-            ♡
-          </span>
-        ))}
+        {/* Random Hinglish SFX Bubble during shy tap reaction (no hearts!) */}
+        {tapSfx && (
+          <div className="chibi-tap-sfx sorry-font-manga" aria-hidden="true">
+            {tapSfx}
+          </div>
+        )}
 
         <div ref={stageAnimRef} className="chibi-waapi-wrap">
           <button
             type="button"
-            onClick={handleTap}
-            aria-label={`Chibi boy character, mood ${displayedMood}, gesture ${displayedGesture}`}
+            onPointerDown={handlePointerDown}
+            onPointerUp={handlePointerUp}
+            onPointerCancel={handlePointerCancel}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                handleCharacterTap();
+              }
+            }}
+            aria-label={`Chibi boy character, mood ${displayedMood}, tap for shy reaction`}
             className={`chibi-tap-btn mood-${displayedMood} gesture-${displayedGesture}`}
           >
             <svg
@@ -529,13 +972,14 @@ const ChibiCharacter = React.memo(
               {/* Soft ground shadow */}
               <ellipse cx="90" cy="166" rx="33" ry="6.2" fill="rgba(4, 15, 15, 0.45)" />
 
-                {/* Rigged Torso */}
+              {/* Rigged Torso */}
               <g
+                ref={torsoAnimRef}
                 className="rig-torso chibi-body-group"
                 style={{
                   transformOrigin: '90px 158px',
-                  transform: gPose.torso,
-                  transition: compact ? 'none' : 'transform 0.28s ease',
+                  transform: torsoTransform,
+                  transition: compact && !isTapActive ? 'none' : 'transform 0.3s cubic-bezier(0.22, 1, 0.36, 1)',
                 }}
               >
                 {/* Hoodie hood behind neck */}
@@ -555,76 +999,23 @@ const ChibiCharacter = React.memo(
                   strokeWidth="2.5"
                   strokeLinejoin="round"
                 />
-                {/* Front kangaroo pocket */}
+                {/* Front kangaroo pocket & collar */}
                 <path
-                  d="M72 138 L108 138 L112 155 L68 155 Z"
+                  d="M72 138 L108 138 L112 155 L68 155 Z M74 114 Q90 123 106 114"
                   fill="#92AA89"
                   stroke="#0F2020"
-                  strokeWidth="1.9"
+                  strokeWidth="2"
                   strokeLinejoin="round"
                 />
-                {/* Cream hoodie collar & drawstrings */}
-                <path
-                  d="M74 114 Q90 123 106 114"
-                  stroke="#0F2020"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  fill="#FBF5E6"
-                />
-                <line x1="84" y1="120" x2="83" y2="134" stroke="#FBF5E6" strokeWidth="2.2" strokeLinecap="round" />
-                <line x1="96" y1="120" x2="97" y2="134" stroke="#FBF5E6" strokeWidth="2.2" strokeLinecap="round" />
 
-                {/* Articulated Left Arm + Sleeve + Forearm + Hand */}
-                <g
-                  className="rig-left-upper-arm"
-                  style={{
-                    transformOrigin: '64px 118px',
-                    transform: gPose.lUpper,
-                    transition: compact ? 'none' : 'transform 0.28s cubic-bezier(0.34, 1.4, 0.64, 1)',
-                  }}
-                >
-                  <path
-                    d="M64 114 L52 134 L61 138 L70 120 Z"
-                    fill="#9CB592"
-                    stroke="#0F2020"
-                    strokeWidth="2.2"
-                    strokeLinejoin="round"
-                  />
-                  <g
-                    className="rig-left-forearm"
-                    style={{
-                      transformOrigin: '56px 136px',
-                      transform: gPose.lFore,
-                      transition: compact ? 'none' : 'transform 0.28s cubic-bezier(0.34, 1.4, 0.64, 1)',
-                    }}
-                  >
-                    <path
-                      d="M52 134 L48 148 L59 149 L61 136 Z"
-                      fill="#A9BFA0"
-                      stroke="#0F2020"
-                      strokeWidth="2.1"
-                      strokeLinejoin="round"
-                    />
-                    <circle
-                      className="rig-left-hand"
-                      cx="53"
-                      cy="150"
-                      r="6.4"
-                      fill="#FFE6D5"
-                      stroke="#0F2020"
-                      strokeWidth="2.1"
-                    />
-                  </g>
-                </g>
-
-                {/* Rigged Head with Reading-Dot Tilt */}
+                {/* Rigged Head with Reading-Dot Tilt / Tap Jerks */}
                 <g
                   ref={headTiltRef}
                   className="rig-head"
                   style={{
                     transformOrigin: '90px 108px',
-                    transform: `rotate(${gPose.headTiltOffset}deg)`,
-                    transition: compact ? 'none' : 'transform 0.24s ease-out',
+                    transform: headTransform,
+                    transition: compact && !isTapActive ? 'none' : 'transform 0.28s cubic-bezier(0.22, 1, 0.36, 1)',
                   }}
                 >
                   {/* Back hair */}
@@ -637,35 +1028,83 @@ const ChibiCharacter = React.memo(
                     />
                   </g>
 
-                  {/* Head base */}
+                  {/* Head & Ears (ears turn pink on shy blush) */}
                   <ellipse cx="90" cy="76" rx="37" ry="34" fill="#FFE6D5" stroke="#0F2020" strokeWidth="2.5" />
-                  <ellipse cx="52" cy="80" rx="5.2" ry="6.8" fill="#FFE6D5" stroke="#0F2020" strokeWidth="2.2" />
-                  <ellipse cx="128" cy="80" rx="5.2" ry="6.8" fill="#FFE6D5" stroke="#0F2020" strokeWidth="2.2" />
+                  <ellipse
+                    cx="52"
+                    cy="80"
+                    rx="5.2"
+                    ry="6.8"
+                    fill={showAnimeBlush ? '#F5B5C0' : '#FFE6D5'}
+                    stroke="#0F2020"
+                    strokeWidth="2.2"
+                  />
+                  <ellipse
+                    cx="128"
+                    cy="80"
+                    rx="5.2"
+                    ry="6.8"
+                    fill={showAnimeBlush ? '#F5B5C0' : '#FFE6D5'}
+                    stroke="#0F2020"
+                    strokeWidth="2.2"
+                  />
 
-                  {/* Blush cheeks */}
+                  {/* Mood Blush Base */}
                   <ellipse
                     cx="65"
                     cy="86"
-                    rx={isBlush || isLaughing ? '9' : '6.8'}
-                    ry={isBlush || isLaughing ? '4.6' : '3.4'}
+                    rx={isMoodBlush || isLaughing ? '9' : '6.8'}
+                    ry={isMoodBlush || isLaughing ? '4.6' : '3.4'}
                     fill="#F2C6CF"
-                    opacity={isBlush ? '0.92' : '0.45'}
+                    opacity={isMoodBlush ? '0.9' : '0.42'}
                   />
                   <ellipse
                     cx="115"
                     cy="86"
-                    rx={isBlush || isLaughing ? '9' : '6.8'}
-                    ry={isBlush || isLaughing ? '4.6' : '3.4'}
+                    rx={isMoodBlush || isLaughing ? '9' : '6.8'}
+                    ry={isMoodBlush || isLaughing ? '4.6' : '3.4'}
                     fill="#F2C6CF"
-                    opacity={isBlush ? '0.92' : '0.45'}
+                    opacity={isMoodBlush ? '0.9' : '0.42'}
                   />
 
-                  {/* Rigged Eyes (blink via WAAPI, pupils follow reading dot) */}
-                  <g ref={eyesGroupRef} className="rig-eyes" style={{ transformOrigin: '90px 76px' }}>
-                    {isLaughing ? (
+                  {/* Anime Shy Blush Overlay + Diagonal Blush Lines (opacity-animated by WAAPI) */}
+                  <g
+                    ref={blushGroupRef}
+                    className="rig-anime-blush"
+                    style={{ opacity: showAnimeBlush ? 0.92 : 0 }}
+                  >
+                    <ellipse cx="64" cy="86" rx="10" ry="5.2" fill="#F297A8" />
+                    <ellipse cx="116" cy="86" rx="10" ry="5.2" fill="#F297A8" />
+                    <path
+                      d="M58 88 L61 83 M63 89 L66 84 M68 88 L71 83 M110 88 L113 83 M115 89 L118 84 M120 88 L123 83"
+                      stroke="#D95D76"
+                      strokeWidth="1.4"
+                      strokeLinecap="round"
+                    />
+                  </g>
+
+                  {/* Rigged Eyes (wide in anticipate, 1 peeking eye in peek, happy arcs in giggle) */}
+                  <g
+                    ref={eyesGroupRef}
+                    className="rig-eyes"
+                    style={{
+                      transformOrigin: '90px 76px',
+                      transform: tapPhase === 'anticipate' ? 'scale(1.08, 1.14)' : 'scale(1)',
+                    }}
+                  >
+                    {isLaughing || (isHidingOrPeeking && tapVariant === 'giggle-cover') ? (
                       <>
                         <path d="M66 77 Q73 68 80 77" stroke="#0F2020" strokeWidth="3" strokeLinecap="round" fill="none" />
                         <path d="M100 77 Q107 68 114 77" stroke="#0F2020" strokeWidth="3" strokeLinecap="round" fill="none" />
+                      </>
+                    ) : tapPhase === 'peek' && (tapVariant === 'palms-peek' || tapVariant === 'sleeve-paws') ? (
+                      <>
+                        <ellipse cx="73" cy="76" rx="7" ry="8.2" fill="#FFFDF7" stroke="#0F2020" strokeWidth="1.5" />
+                        <g ref={pupilsGroupRef} className="rig-pupils" style={{ transformOrigin: '90px 76px' }}>
+                          <ellipse cx="73" cy="76" rx="5.1" ry="6.2" fill="#18262B" />
+                          <circle cx="71.2" cy="73.5" r="2" fill="#FBF5E6" />
+                        </g>
+                        <path d="M100 77 Q107 71 114 77" stroke="#0F2020" strokeWidth="2.8" strokeLinecap="round" fill="none" />
                       </>
                     ) : isRelieved || isBow ? (
                       <>
@@ -686,24 +1125,20 @@ const ChibiCharacter = React.memo(
                       </>
                     ) : (
                       <>
-                        {/* Sclera backdrop */}
                         <ellipse cx="73" cy="76" rx="7" ry="8.2" fill="#FFFDF7" stroke="#0F2020" strokeWidth="1.5" />
                         <ellipse cx="107" cy="76" rx="7" ry="8.2" fill="#FFFDF7" stroke="#0F2020" strokeWidth="1.5" />
-                        {/* Tracking pupils */}
                         <g ref={pupilsGroupRef} className="rig-pupils" style={{ transformOrigin: '90px 76px' }}>
                           <ellipse cx="73" cy="76" rx="5.1" ry="6.2" fill="#18262B" />
                           <ellipse cx="107" cy="76" rx="5.1" ry="6.2" fill="#18262B" />
                           <circle cx="71.2" cy="73.5" r="2" fill="#FBF5E6" />
                           <circle cx="105.2" cy="73.5" r="2" fill="#FBF5E6" />
-                          <circle cx="75" cy="78.5" r="1" fill="#E8B65C" />
-                          <circle cx="109" cy="78.5" r="1" fill="#E8B65C" />
                         </g>
                       </>
                     )}
                   </g>
 
                   {/* Teary shimmer */}
-                  {isTeary && (
+                  {isTeary && !isHidingOrPeeking && (
                     <g>
                       <ellipse cx="69" cy="84" rx="2.5" ry="3.8" fill="#B9A7D6" opacity="0.92" />
                       <ellipse cx="111" cy="84" rx="2.5" ry="3.8" fill="#B9A7D6" opacity="0.92" />
@@ -717,7 +1152,7 @@ const ChibiCharacter = React.memo(
                         <path d="M66 64 L80 67" stroke="#0F2020" strokeWidth="2.4" strokeLinecap="round" />
                         <path d="M114 64 L100 67" stroke="#0F2020" strokeWidth="2.4" strokeLinecap="round" />
                       </>
-                    ) : isNervous || isTeary ? (
+                    ) : isNervous || isTeary || isHidingOrPeeking ? (
                       <>
                         <path d="M66 67 Q73 64 80 63" stroke="#0F2020" strokeWidth="2.2" strokeLinecap="round" fill="none" />
                         <path d="M100 63 Q107 64 114 67" stroke="#0F2020" strokeWidth="2.2" strokeLinecap="round" fill="none" />
@@ -730,29 +1165,19 @@ const ChibiCharacter = React.memo(
                     )}
                   </g>
 
-                  {/* Calm sing-along mouth (moves softly during highlight, closed during gaps) */}
+                  {/* Mouth: half-smile on recover, calm sing-along during highlight, closed in gaps */}
                   <g
                     className={`rig-mouth ${isSinging ? 'chibi-mouth--singing' : ''}`}
                     style={{ transformOrigin: '90px 93px' }}
                   >
-                    {isLaughing ? (
-                      <path
-                        d="M81 90 Q90 101 99 90 Z"
-                        fill="#E88B98"
-                        stroke="#0F2020"
-                        strokeWidth="2.1"
-                        strokeLinejoin="round"
-                      />
+                    {tapPhase === 'recover' ? (
+                      <path d="M84 92 Q91 96 97 90" stroke="#0F2020" strokeWidth="2.3" strokeLinecap="round" fill="none" />
+                    ) : tapPhase === 'anticipate' ? (
+                      <ellipse cx="90" cy="93" rx="3.2" ry="2.4" fill="#E38B92" stroke="#0F2020" strokeWidth="1.8" />
+                    ) : isLaughing ? (
+                      <path d="M81 90 Q90 101 99 90 Z" fill="#E88B98" stroke="#0F2020" strokeWidth="2.1" strokeLinejoin="round" />
                     ) : isSinging ? (
-                      <ellipse
-                        cx="90"
-                        cy="93"
-                        rx="4.2"
-                        ry="2.9"
-                        fill="#E38B92"
-                        stroke="#0F2020"
-                        strokeWidth="1.9"
-                      />
+                      <ellipse cx="90" cy="93" rx="4.2" ry="2.9" fill="#E38B92" stroke="#0F2020" strokeWidth="1.9" />
                     ) : isNervous || isTeary ? (
                       <path d="M84 93 Q90 90 96 93" stroke="#0F2020" strokeWidth="2.3" strokeLinecap="round" fill="none" />
                     ) : isBow ? (
@@ -762,13 +1187,23 @@ const ChibiCharacter = React.memo(
                     )}
                   </g>
 
-                  {/* Nervous sweat drop */}
-                  {isNervous && (
+                  {/* Sweat drop + steam puff (shown during shy tap reaction or nervous mood) */}
+                  {(isNervous || isHidingOrPeeking || tapPhase === 'anticipate') && (
                     <path
                       d="M124 58 C127 64, 128 68, 124 71 C120 71, 120 64, 124 58 Z"
                       fill="#B9A7D6"
                       stroke="#0F2020"
                       strokeWidth="1.6"
+                    />
+                  )}
+                  {(isHidingOrPeeking || tapPhase === 'anticipate') && (
+                    <path
+                      className="chibi-steam-puff"
+                      d="M84 20 Q80 12 87 8 Q94 11 92 18 M98 19 Q95 11 102 7"
+                      stroke="#F2C6CF"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                      fill="none"
                     />
                   )}
 
@@ -782,17 +1217,79 @@ const ChibiCharacter = React.memo(
                       strokeLinejoin="round"
                     />
                     <path d="M88 30 Q95 16 105 24 Q96 27 92 31" fill="#2D3C46" stroke="#0F2020" strokeWidth="2" strokeLinejoin="round" />
-                    <path d="M68 45 Q83 40 96 44" stroke="#536E7A" strokeWidth="2.2" strokeLinecap="round" fill="none" opacity="0.65" />
                   </g>
                 </g>
 
-                {/* Articulated Right Arm + Sleeve + Forearm + Hand (rendered in front for gestures like wave, chest, eye-wipe, scratch) */}
+                {/* Articulated Left Arm + Sleeve + Forearm + Hand (in front of head so hands cover face cleanly!) */}
+                <g
+                  className="rig-left-upper-arm"
+                  style={{
+                    transformOrigin: '64px 118px',
+                    transform: lUpperPose,
+                    transition: compact && !isTapActive
+                      ? 'none'
+                      : `transform ${tapPhase === 'recover' ? '0.45s ease-out' : '0.32s cubic-bezier(0.34, 1.4, 0.64, 1)'}`,
+                  }}
+                >
+                  <path
+                    d="M64 114 L52 134 L61 138 L70 120 Z"
+                    fill="#9CB592"
+                    stroke="#0F2020"
+                    strokeWidth="2.2"
+                    strokeLinejoin="round"
+                  />
+                  <g
+                    className="rig-left-forearm"
+                    style={{
+                      transformOrigin: '56px 136px',
+                      transform: lForePose,
+                      transition: compact && !isTapActive
+                        ? 'none'
+                        : `transform ${tapPhase === 'recover' ? '0.45s ease-out' : '0.32s cubic-bezier(0.34, 1.4, 0.64, 1)'}`,
+                    }}
+                  >
+                    <path
+                      className="rig-left-sleeve"
+                      d={isSleevePaws ? 'M51 134 L46 155 L60 155 L61 136 Z' : 'M52 134 L48 148 L59 149 L61 136 Z'}
+                      fill="#A9BFA0"
+                      stroke="#0F2020"
+                      strokeWidth="2.1"
+                      strokeLinejoin="round"
+                    />
+                    {!isSleevePaws && (
+                      <>
+                        <ellipse
+                          className="rig-left-hand"
+                          cx="53"
+                          cy="151"
+                          rx={isPalmsOnFace ? '8.5' : '6.4'}
+                          ry={isPalmsOnFace ? '9.8' : '6.4'}
+                          fill="#FFE6D5"
+                          stroke="#0F2020"
+                          strokeWidth="2.1"
+                        />
+                        {isPalmsOnFace && (
+                          <path
+                            d="M50 144 L50 154 M54 143 L54 155"
+                            stroke="#D9A890"
+                            strokeWidth="1.2"
+                            strokeLinecap="round"
+                          />
+                        )}
+                      </>
+                    )}
+                  </g>
+                </g>
+
+                {/* Articulated Right Arm + Sleeve + Forearm + Hand */}
                 <g
                   className="rig-right-upper-arm"
                   style={{
                     transformOrigin: '116px 118px',
-                    transform: gPose.rUpper,
-                    transition: compact ? 'none' : 'transform 0.28s cubic-bezier(0.34, 1.4, 0.64, 1)',
+                    transform: rUpperPose,
+                    transition: compact && !isTapActive
+                      ? 'none'
+                      : `transform ${tapPhase === 'recover' ? '0.45s ease-out' : '0.32s cubic-bezier(0.34, 1.4, 0.64, 1)'}`,
                   }}
                 >
                   <path
@@ -806,26 +1303,42 @@ const ChibiCharacter = React.memo(
                     className="rig-right-forearm"
                     style={{
                       transformOrigin: '124px 136px',
-                      transform: gPose.rFore,
-                      transition: compact ? 'none' : 'transform 0.28s cubic-bezier(0.34, 1.4, 0.64, 1)',
+                      transform: rForePose,
+                      transition: compact && !isTapActive
+                        ? 'none'
+                        : `transform ${tapPhase === 'recover' ? '0.45s ease-out' : '0.32s cubic-bezier(0.34, 1.4, 0.64, 1)'}`,
                     }}
                   >
                     <path
-                      d="M128 134 L132 148 L121 149 L119 136 Z"
+                      className="rig-right-sleeve"
+                      d={isSleevePaws ? 'M129 134 L134 155 L120 155 L119 136 Z' : 'M128 134 L132 148 L121 149 L119 136 Z'}
                       fill="#A9BFA0"
                       stroke="#0F2020"
                       strokeWidth="2.1"
                       strokeLinejoin="round"
                     />
-                    <circle
-                      className="rig-right-hand"
-                      cx="127"
-                      cy="150"
-                      r="6.4"
-                      fill="#FFE6D5"
-                      stroke="#0F2020"
-                      strokeWidth="2.1"
-                    />
+                    {!isSleevePaws && (
+                      <>
+                        <ellipse
+                          className="rig-right-hand"
+                          cx="127"
+                          cy="151"
+                          rx={isPalmsOnFace ? '8.5' : '6.4'}
+                          ry={isPalmsOnFace ? '9.8' : '6.4'}
+                          fill="#FFE6D5"
+                          stroke="#0F2020"
+                          strokeWidth="2.1"
+                        />
+                        {isPalmsOnFace && (
+                          <path
+                            d="M126 143 L126 155 M130 144 L130 154"
+                            stroke="#D9A890"
+                            strokeWidth="1.2"
+                            strokeLinecap="round"
+                          />
+                        )}
+                      </>
+                    )}
                   </g>
                 </g>
               </g>
