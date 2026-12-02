@@ -56,11 +56,19 @@ body {
   position: relative;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  background-image: 
+}
+
+/* Fixed radial backdrop layer (avoids background-attachment: fixed scroll repaints on mobile) */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  background-image:
     radial-gradient(circle at 10% 20%, rgba(235, 201, 181, 0.15) 0%, transparent 40%),
     radial-gradient(circle at 90% 80%, rgba(220, 232, 213, 0.25) 0%, transparent 45%),
     radial-gradient(circle at 50% 50%, rgba(232, 199, 204, 0.12) 0%, transparent 50%);
-  background-attachment: fixed;
 }
 
 /* Safe area padding for mobile devices */

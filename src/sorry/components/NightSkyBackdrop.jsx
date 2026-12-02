@@ -1,154 +1,143 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useState } from 'react';
+
+const STARS = Array.from({ length: 14 }, (_, i) => ({
+  id: `s-${i}`,
+  left: ((i * 37 + 11) % 94) + 3,
+  top: ((i * 53 + 7) % 86) + 4,
+  size: i % 3 === 0 ? 3 : 2,
+  delay: (i * 0.45) % 4,
+  dur: 2.6 + (i % 4) * 0.7,
+}));
+
+const FIREFLIES = Array.from({ length: 6 }, (_, i) => ({
+  id: `f-${i}`,
+  left: ((i * 29 + 14) % 86) + 7,
+  top: ((i * 41 + 22) % 72) + 14,
+  delay: i * 0.8,
+  dur: 5.5 + (i % 3) * 1.3,
+}));
+
+const LANTERNS = Array.from({ length: 6 }, (_, i) => ({
+  id: `l-${i}`,
+  left: 10 + i * 16,
+  top: 22 + ((i * 19) % 52),
+  delay: i * 1.1,
+  dur: 8 + (i % 3) * 2,
+}));
 
 /**
- * Night Sky Backdrop ("Dil se Maafi")
- * Deep ink-indigo sky fading to warm dusk amber based on current mood,
- * with subtle halftone dots, film grain, and a lightweight Canvas particle layer
- * (drifting stars, fireflies, and floating paper lanterns) capped at 32 particles.
- * Automatically pauses when document.hidden is true.
+ * Dual-Theme GPU-Composited Night Backdrop (zero per-frame Canvas JS work).
+ * Total particles = 26 (<= 40), pauses animations when document.hidden.
  */
-export default function NightSkyBackdrop({ mood, isPausedByPage = false }) {
-  const canvasRef = useRef(null);
+const NightSkyBackdrop = React.memo(function NightSkyBackdrop({
+  theme = 'teal-lanterns',
+  moodId = 'nervous',
+}) {
+  const [hiddenPaused, setHiddenPaused] = useState(() =>
+    typeof document !== 'undefined' ? document.hidden : false
+  );
 
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return undefined;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return undefined;
+    const onVis = () => setHiddenPaused(document.hidden);
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, []);
 
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let rafId = null;
-    let visible = !document.hidden;
-
-    const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.floor(window.innerWidth * dpr);
-      canvas.height = Math.floor(window.innerHeight * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    };
-    resize();
-    window.addEventListener('resize', resize);
-
-    // Strictly cap particles <= 32 for 4x CPU smoothness
-    const PARTICLE_COUNT = 30;
-    const particles = Array.from({ length: PARTICLE_COUNT }, (_, i) => {
-      const kind = i < 16 ? 'star' : i < 25 ? 'firefly' : 'lantern';
-      return {
-        kind,
-        x: Math.random() * window.innerWidth,
-        y: Math.random() * window.innerHeight,
-        r: kind === 'star' ? 0.8 + Math.random() * 1.4 : kind === 'firefly' ? 1.8 + Math.random() * 1.6 : 5 + Math.random() * 3.5,
-        vy: kind === 'lantern' ? -(0.2 + Math.random() * 0.28) : kind === 'firefly' ? -(0.12 + Math.random() * 0.18) : 0.04 + Math.random() * 0.08,
-        vx: (Math.random() - 0.5) * 0.22,
-        phase: Math.random() * Math.PI * 2,
-        speed: 0.02 + Math.random() * 0.03,
-      };
-    });
-
-    const drawStaticOrFrame = (animate) => {
-      const w = window.innerWidth;
-      const h = window.innerHeight;
-      ctx.clearRect(0, 0, w, h);
-
-      for (let i = 0; i < particles.length; i += 1) {
-        const p = particles[i];
-        if (animate) {
-          p.phase += p.speed;
-          p.x += p.vx + Math.sin(p.phase) * (p.kind === 'firefly' ? 0.35 : 0.1);
-          p.y += p.vy;
-
-          if (p.y < -24) p.y = h + 20;
-          if (p.y > h + 24) p.y = -20;
-          if (p.x < -24) p.x = w + 20;
-          if (p.x > w + 24) p.x = -20;
-        }
-
-        const pulse = 0.45 + 0.55 * Math.sin(p.phase);
-        if (p.kind === 'star') {
-          ctx.fillStyle = `rgba(251, 246, 236, ${0.25 + pulse * 0.55})`;
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-          ctx.fill();
-        } else if (p.kind === 'firefly') {
-          ctx.fillStyle = `rgba(252, 224, 155, ${0.28 + pulse * 0.6})`;
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-          ctx.fill();
-        } else {
-          // Tiny warm paper lantern / diya silhouette
-          ctx.save();
-          ctx.translate(p.x, p.y);
-          ctx.globalAlpha = 0.42 + pulse * 0.32;
-          ctx.fillStyle = '#E89B4C';
-          ctx.beginPath();
-          ctx.roundRect(-p.r * 0.7, -p.r, p.r * 1.4, p.r * 1.75, 2.5);
-          ctx.fill();
-          ctx.fillStyle = '#FCE09B';
-          ctx.beginPath();
-          ctx.arc(0, p.r * 0.15, p.r * 0.42, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
-        }
-      }
-    };
-
-    if (reducedMotion) {
-      drawStaticOrFrame(false);
-      return () => window.removeEventListener('resize', resize);
-    }
-
-    const loop = () => {
-      if (visible && !isPausedByPage) {
-        drawStaticOrFrame(true);
-      }
-      rafId = window.requestAnimationFrame(loop);
-    };
-
-    const onVisibility = () => {
-      visible = !document.hidden;
-    };
-    document.addEventListener('visibilitychange', onVisibility);
-    rafId = window.requestAnimationFrame(loop);
-
-    return () => {
-      window.removeEventListener('resize', resize);
-      document.removeEventListener('visibilitychange', onVisibility);
-      if (rafId !== null) window.cancelAnimationFrame(rafId);
-    };
-  }, [isPausedByPage]);
-
-  const skyTop = mood?.skyTop || '#0D1021';
-  const skyMid = mood?.skyMid || '#1D2245';
-  const skyBottom = mood?.skyBottom || '#6C3F31';
+  const isDusk = theme === 'golden-dusk';
+  const moodShift =
+    moodId === 'relieved-smile' || moodId === 'laughing'
+      ? isDusk
+        ? 'linear-gradient(175deg, #21203B 0%, #4E3B63 48%, #A66A43 100%)'
+        : 'linear-gradient(175deg, #0E2B2B 0%, #194442 52%, #3D5D4C 100%)'
+      : isDusk
+        ? 'linear-gradient(175deg, #1B1E36 0%, #3C3154 52%, #7D4E3B 100%)'
+        : 'linear-gradient(175deg, #0E2B2B 0%, #123638 55%, #1E4442 100%)';
 
   return (
-    <div aria-hidden="true" style={{ position: 'fixed', inset: 0, zIndex: 0, pointerEvents: 'none' }}>
+    <div
+      aria-hidden="true"
+      className={hiddenPaused ? 'sorry-particles-paused' : ''}
+      style={{ position: 'fixed', inset: 0, zIndex: 0, pointerEvents: 'none', overflow: 'hidden' }}
+    >
       <div
         style={{
           position: 'absolute',
           inset: 0,
-          background: `linear-gradient(175deg, ${skyTop} 0%, ${skyMid} 52%, ${skyBottom} 100%)`,
-          transition: 'background 1.1s ease',
+          background: moodShift,
+          transition: 'background 1s ease',
         }}
       />
-      {/* Warm crescent moon glow */}
+
+      {/* Crescent moon / dusk horizon glow */}
       <div
         style={{
           position: 'absolute',
-          top: '8%',
+          top: isDusk ? '11%' : '7%',
           right: '10%',
-          width: '68px',
-          height: '68px',
+          width: isDusk ? '84px' : '62px',
+          height: isDusk ? '84px' : '62px',
           borderRadius: '50%',
-          background: 'radial-gradient(circle at 35% 35%, rgba(252, 224, 155, 0.32), rgba(232, 185, 104, 0.05) 68%, transparent 72%)',
+          background: isDusk
+            ? 'radial-gradient(circle, rgba(232, 182, 92, 0.34), rgba(185, 167, 214, 0.08) 65%, transparent 74%)'
+            : 'radial-gradient(circle at 35% 35%, rgba(251, 245, 230, 0.3), rgba(232, 182, 92, 0.06) 65%, transparent 72%)',
         }}
       />
-      <canvas
-        ref={canvasRef}
-        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}
-      />
+
+      {/* GPU-composited drifting stars */}
+      {STARS.map((s) => (
+        <span
+          key={s.id}
+          className="sorry-gpu-star"
+          style={{
+            left: `${s.left}%`,
+            top: `${s.top}%`,
+            width: `${s.size}px`,
+            height: `${s.size}px`,
+            background: isDusk ? '#F2C6CF' : '#FBF5E6',
+            animationDuration: `${s.dur}s`,
+            animationDelay: `${s.delay}s`,
+          }}
+        />
+      ))}
+
+      {/* GPU-composited fireflies */}
+      {FIREFLIES.map((f) => (
+        <span
+          key={f.id}
+          className="sorry-gpu-firefly"
+          style={{
+            left: `${f.left}%`,
+            top: `${f.top}%`,
+            background: isDusk ? '#E8B65C' : '#A9BFA0',
+            animationDuration: `${f.dur}s`,
+            animationDelay: `${f.delay}s`,
+          }}
+        />
+      ))}
+
+      {/* Teal-night floating lanterns / golden-dusk warm orbs */}
+      {LANTERNS.map((l) => (
+        <span
+          key={l.id}
+          className="sorry-gpu-lantern"
+          style={{
+            left: `${l.left}%`,
+            top: `${l.top}%`,
+            width: isDusk ? '7px' : '11px',
+            height: isDusk ? '7px' : '15px',
+            borderRadius: isDusk ? '50%' : '3px',
+            background: isDusk
+              ? 'rgba(232, 182, 92, 0.45)'
+              : 'linear-gradient(180deg, #E8B65C 0%, #FBF5E6 85%)',
+            animationDuration: `${l.dur}s`,
+            animationDelay: `${l.delay}s`,
+          }}
+        />
+      ))}
+
       <div className="sorry-halftone" />
-      <div className="sorry-grain" />
     </div>
   );
-}
+});
+
+export default NightSkyBackdrop;

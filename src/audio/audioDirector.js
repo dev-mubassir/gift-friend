@@ -1,13 +1,19 @@
 /**
  * Centralized Audio Director
  * Guarantees only ONE song plays at any time across the entire app.
- * Manages Sorry-page song selection (visit counter + session persistence),
- * synchronous gesture-bound playback, loadedmetadata seeking, playing confirmation,
- * single-retry recovery, and gentle fade-out.
+ *
+ * Features:
+ * - Boot-time song prediction + numpad preloading WITHOUT committing sorry_state
+ * - Persistent localStorage "sorry_state" = { count, song, lastSeen } with 120s resume window
+ * - Preview URL hooks: ?preview=bulleya and ?preview=dagabaaz (never touch sorry_state)
+ * - Synchronous gesture-bound play() on the final 1212 numpad tap
+ * - Gapless looping back to song start offset (40s Bulleya, 80s Dagabaaz Re)
+ * - Self-healing against unexpected pauses (3 auto-retries, visibilitychange resume, 1x error reload)
+ * - Media Session API metadata + play/pause handlers (no recipient name)
  */
 
-export const SORRY_VISIT_KEY = 'sorry_visit_count';
-export const SORRY_SESSION_KEY = 'sorry_session_song';
+export const SORRY_STATE_KEY = 'sorry_state';
+export const SAME_VISIT_WINDOW_MS = 120_000;
 
 export const SORRY_SONGS = {
   bulleya: {
@@ -15,20 +21,18 @@ export const SORRY_SONGS = {
     title: 'Bulleya',
     artist: 'Papon, Vishal & Shekhar',
     src: '/audio/bulleya.mp3',
-    lrcSrc: '/lyrics/bulleya.lrc',
-    moodsSrc: '/lyrics/bulleya.moods.json',
+    theme: 'teal-lanterns',
     startTime: 40,
-    fallbackDuration: 273,
+    fallbackDuration: 273.4,
   },
   'dagabaaz-re': {
     id: 'dagabaaz-re',
     title: 'Dagabaaz Re',
     artist: 'Rahat Fateh Ali Khan, Shreya Ghoshal',
     src: '/audio/dagabaaz-re.mp3',
-    lrcSrc: '/lyrics/dagabaaz-re.lrc',
-    moodsSrc: '/lyrics/dagabaaz-re.moods.json',
+    theme: 'golden-dusk',
     startTime: 80,
-    fallbackDuration: 226,
+    fallbackDuration: 226.0,
   },
 };
 
@@ -37,7 +41,10 @@ const TARGET_VOLUME = 0.82;
 let gardenAudioEl = null;
 let gardenStopCallback = null;
 let sorryAudioEl = null;
-let fadeIntervalId = null;
+let lastSeenIntervalId = null;
+let unexpectedRetryTimer = null;
+let isShuttingDown = false;
+let isPreviewSession = false;
 
 const listeners = new Set();
 
@@ -45,13 +52,18 @@ const state = {
   activeSong: null,
   isPlaying: false,
   isMuted: false,
+  userPaused: false,
   isLoaded: false,
   hasError: false,
   needsTapToPlay: false,
+  needsContinuePill: false,
   duration: 0,
+  loopCount: 0,
   initialSeekApplied: false,
   confirmedPlaying: false,
-  retryCount: 0,
+  initialRetryCount: 0,
+  unexpectedPauseRetries: 0,
+  errorReloaded: false,
 };
 
 function notify() {
@@ -69,30 +81,113 @@ export function subscribeSorryAudio(fn) {
   return () => listeners.delete(fn);
 }
 
-/**
- * Resolve which Sorry song to play based on localStorage visit count
- * and sessionStorage per-session lock.
- * Visit 1 -> Bulleya (40s)
- * Visit 2+ -> Dagabaaz Re (80s)
- */
-export function resolveSorrySong() {
+export function getPreviewOverride() {
   try {
-    const existing = window.sessionStorage.getItem(SORRY_SESSION_KEY);
-    if (existing && SORRY_SONGS[existing]) {
-      return SORRY_SONGS[existing];
-    }
-
-    const rawCount = window.localStorage.getItem(SORRY_VISIT_KEY);
-    const prevCount = Number.parseInt(rawCount || '0', 10);
-    const nextCount = Number.isFinite(prevCount) && prevCount >= 0 ? prevCount + 1 : 1;
-    window.localStorage.setItem(SORRY_VISIT_KEY, String(nextCount));
-
-    const chosenId = nextCount === 1 ? 'bulleya' : 'dagabaaz-re';
-    window.sessionStorage.setItem(SORRY_SESSION_KEY, chosenId);
-    return SORRY_SONGS[chosenId];
+    const param = new URLSearchParams(window.location.search).get('preview');
+    if (!param) return null;
+    const normalized = param.trim().toLowerCase();
+    if (normalized === 'bulleya') return 'bulleya';
+    if (normalized === 'dagabaaz' || normalized === 'dagabaaz-re') return 'dagabaaz-re';
+    return null;
   } catch {
-    return SORRY_SONGS.bulleya;
+    return null;
   }
+}
+
+function readSorryState() {
+  try {
+    const raw = window.localStorage.getItem(SORRY_STATE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writeSorryState(next) {
+  if (isPreviewSession) return;
+  try {
+    window.localStorage.setItem(SORRY_STATE_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore quota/private-mode storage failures gracefully
+  }
+}
+
+function touchLastSeen() {
+  if (isPreviewSession || !state.activeSong) return;
+  const current = readSorryState();
+  if (!current) return;
+  writeSorryState({
+    ...current,
+    lastSeen: Date.now(),
+  });
+}
+
+/**
+ * Predicts which Sorry song will play WITHOUT writing to localStorage.
+ * Safe to call at app boot and while on the numpad for preloading.
+ */
+export function predictSorryDecision() {
+  const preview = getPreviewOverride();
+  if (preview && SORRY_SONGS[preview]) {
+    return {
+      songId: preview,
+      nextCount: null,
+      isPreview: true,
+      song: SORRY_SONGS[preview],
+    };
+  }
+
+  const prev = readSorryState();
+  const now = Date.now();
+
+  if (!prev || typeof prev.count !== 'number' || !prev.song) {
+    return {
+      songId: 'bulleya',
+      nextCount: 1,
+      isPreview: false,
+      song: SORRY_SONGS.bulleya,
+    };
+  }
+
+  if (typeof prev.lastSeen === 'number' && now - prev.lastSeen < SAME_VISIT_WINDOW_MS) {
+    const keptId = SORRY_SONGS[prev.song] ? prev.song : 'bulleya';
+    return {
+      songId: keptId,
+      nextCount: prev.count,
+      isPreview: false,
+      song: SORRY_SONGS[keptId],
+    };
+  }
+
+  const nextCount = prev.count + 1;
+  const songId = nextCount >= 2 ? 'dagabaaz-re' : 'bulleya';
+  return {
+    songId,
+    nextCount,
+    isPreview: false,
+    song: SORRY_SONGS[songId],
+  };
+}
+
+/**
+ * Commits sorry_state on 1212 unlock (unless ?preview= override is active).
+ */
+export function commitSorryDecision() {
+  const decision = predictSorryDecision();
+  isPreviewSession = decision.isPreview;
+
+  if (!decision.isPreview) {
+    writeSorryState({
+      count: decision.nextCount,
+      song: decision.songId,
+      lastSeen: Date.now(),
+    });
+  }
+
+  return decision.song;
 }
 
 export function registerGardenAudio(audioEl, onStopped) {
@@ -114,28 +209,106 @@ export function stopGardenAudio() {
   }
 }
 
-function clearFade() {
-  if (fadeIntervalId !== null) {
-    window.clearInterval(fadeIntervalId);
-    fadeIntervalId = null;
-  }
-}
-
 function applySafeSeek(audio, targetTime) {
   if (!audio) return;
   try {
     const clamped =
       audio.duration && Number.isFinite(audio.duration)
-        ? Math.min(targetTime, Math.max(0, audio.duration - 1))
+        ? Math.min(targetTime, Math.max(0, audio.duration - 0.5))
         : targetTime;
     audio.currentTime = clamped;
     state.initialSeekApplied = true;
   } catch {
-    // Wait for loadedmetadata if seek throws early
+    // Will retry after loadedmetadata
   }
 }
 
+function updateMediaSession(song, playing) {
+  try {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    if (song && typeof window.MediaMetadata === 'function') {
+      navigator.mediaSession.metadata = new window.MediaMetadata({
+        title: song.title,
+        artist: song.artist,
+        album: 'Dil Se Maafi',
+      });
+    }
+    navigator.mediaSession.playbackState = playing ? 'playing' : 'paused';
+    navigator.mediaSession.setActionHandler('play', () => {
+      playSorry();
+    });
+    navigator.mediaSession.setActionHandler('pause', () => {
+      pauseSorry();
+    });
+  } catch {
+    // Ignore unsupported Media Session actions
+  }
+}
+
+function startLastSeenHeartbeat() {
+  if (lastSeenIntervalId !== null) return;
+  lastSeenIntervalId = window.setInterval(() => {
+    if (state.isPlaying) {
+      touchLastSeen();
+    }
+  }, 5000);
+}
+
+function stopLastSeenHeartbeat() {
+  if (lastSeenIntervalId !== null) {
+    window.clearInterval(lastSeenIntervalId);
+    lastSeenIntervalId = null;
+  }
+}
+
+function clearUnexpectedRetry() {
+  if (unexpectedRetryTimer !== null) {
+    window.clearTimeout(unexpectedRetryTimer);
+    unexpectedRetryTimer = null;
+  }
+}
+
+function handleLoopRestart(audio) {
+  if (!state.activeSong || !audio) return;
+  state.loopCount += 1;
+  applySafeSeek(audio, state.activeSong.startTime);
+  if (!state.userPaused) {
+    const p = audio.play();
+    if (p && typeof p.catch === 'function') {
+      p.catch(() => {
+        state.needsContinuePill = true;
+        notify();
+      });
+    }
+  }
+  notify();
+}
+
+function ensureLifecycleListeners() {
+  if (ensureLifecycleListeners.bound) return;
+  ensureLifecycleListeners.bound = true;
+
+  document.addEventListener('visibilitychange', () => {
+    if (
+      document.visibilityState === 'visible' &&
+      state.activeSong &&
+      !state.userPaused &&
+      sorryAudioEl &&
+      sorryAudioEl.paused &&
+      !isShuttingDown
+    ) {
+      playSorry();
+    }
+  });
+
+  window.addEventListener('pagehide', () => {
+    touchLastSeen();
+  });
+}
+
 function ensureSorryAudio(song) {
+  ensureLifecycleListeners();
+
   if (!sorryAudioEl) {
     const audio = new Audio();
     audio.preload = 'auto';
@@ -152,7 +325,6 @@ function ensureSorryAudio(song) {
     });
 
     audio.addEventListener('playing', () => {
-      // Confirm playback landed near the target start offset on initial start
       if (
         state.activeSong &&
         !state.confirmedPlaying &&
@@ -164,24 +336,82 @@ function ensureSorryAudio(song) {
       state.confirmedPlaying = true;
       state.isPlaying = true;
       state.needsTapToPlay = false;
+      state.needsContinuePill = false;
       state.hasError = false;
+      state.unexpectedPauseRetries = 0;
+      startLastSeenHeartbeat();
+      updateMediaSession(state.activeSong, true);
       notify();
+    });
+
+    audio.addEventListener('timeupdate', () => {
+      if (
+        state.activeSong &&
+        !state.userPaused &&
+        audio.duration &&
+        Number.isFinite(audio.duration) &&
+        audio.duration - audio.currentTime <= 0.3
+      ) {
+        handleLoopRestart(audio);
+      }
+    });
+
+    audio.addEventListener('ended', () => {
+      handleLoopRestart(audio);
     });
 
     audio.addEventListener('pause', () => {
       state.isPlaying = false;
-      notify();
-    });
+      updateMediaSession(state.activeSong, false);
 
-    audio.addEventListener('ended', () => {
-      state.isPlaying = false;
+      // If browser/OS interrupted playback and user did NOT press pause, self-heal up to 3 times
+      if (!state.userPaused && !isShuttingDown && state.activeSong && !audio.ended) {
+        if (state.unexpectedPauseRetries < 3) {
+          const attempt = state.unexpectedPauseRetries;
+          state.unexpectedPauseRetries += 1;
+          clearUnexpectedRetry();
+          unexpectedRetryTimer = window.setTimeout(() => {
+            if (!state.userPaused && !isShuttingDown && sorryAudioEl && sorryAudioEl.paused) {
+              const p = sorryAudioEl.play();
+              if (p && typeof p.catch === 'function') {
+                p.catch(() => {
+                  if (state.unexpectedPauseRetries >= 3) {
+                    state.needsContinuePill = true;
+                    notify();
+                  }
+                });
+              }
+            }
+          }, 150 * (attempt + 1));
+        } else {
+          state.needsContinuePill = true;
+        }
+      }
       notify();
     });
 
     audio.addEventListener('error', () => {
-      state.hasError = true;
-      state.isPlaying = false;
-      notify();
+      if (isShuttingDown || !state.activeSong) return;
+      if (!state.errorReloaded) {
+        state.errorReloaded = true;
+        state.initialSeekApplied = false;
+        audio.src = state.activeSong.src;
+        audio.load();
+        if (!state.userPaused) {
+          const p = audio.play();
+          if (p && typeof p.catch === 'function') {
+            p.catch(() => {
+              state.needsContinuePill = true;
+              notify();
+            });
+          }
+        }
+      } else {
+        state.hasError = true;
+        state.isPlaying = false;
+        state.needsContinuePill = true;
+        notify();
+      }
     });
 
     sorryAudioEl = audio;
@@ -193,7 +423,9 @@ function ensureSorryAudio(song) {
     state.confirmedPlaying = false;
     state.isLoaded = false;
     state.hasError = false;
-    state.retryCount = 0;
+    state.initialRetryCount = 0;
+    state.unexpectedPauseRetries = 0;
+    state.errorReloaded = false;
     state.duration = song.fallbackDuration;
     sorryAudioEl.src = song.src;
   }
@@ -202,17 +434,36 @@ function ensureSorryAudio(song) {
 }
 
 /**
- * MUST be called synchronously inside the user's 4th numpad tap handler
+ * Preload predicted Sorry song while user is on the numpad WITHOUT committing sorry_state.
+ */
+export function preloadPredictedSorryAudio() {
+  const { song } = predictSorryDecision();
+  state.activeSong = song;
+  const audio = ensureSorryAudio(song);
+  if (audio.readyState === 0) {
+    audio.load();
+  }
+  return song;
+}
+
+/**
+ * MUST be called synchronously inside the final 1212 numpad tap handler
  * BEFORE any await or setTimeout so mobile browsers preserve the gesture token.
  */
 export function startSorrySynchronously() {
   stopGardenAudio();
-  clearFade();
+  clearUnexpectedRetry();
+  isShuttingDown = false;
 
-  const song = resolveSorrySong();
+  const song = commitSorryDecision();
   state.activeSong = song;
-  state.retryCount = 0;
+  state.userPaused = false;
+  state.initialRetryCount = 0;
+  state.unexpectedPauseRetries = 0;
   state.confirmedPlaying = false;
+  state.loopCount = 0;
+  state.needsTapToPlay = false;
+  state.needsContinuePill = false;
 
   const audio = ensureSorryAudio(song);
   audio.volume = state.isMuted ? 0 : TARGET_VOLUME;
@@ -226,19 +477,19 @@ export function startSorrySynchronously() {
     if (playPromise && typeof playPromise.then === 'function') {
       playPromise
         .then(() => {
-          // Confirm seek after play resolves if metadata just became ready
           if (audio.readyState >= 1 && !state.initialSeekApplied) {
             applySafeSeek(audio, song.startTime);
           }
           state.isPlaying = true;
           state.needsTapToPlay = false;
+          state.needsContinuePill = false;
           notify();
         })
         .catch(() => {
-          if (state.retryCount < 1) {
-            state.retryCount += 1;
+          if (state.initialRetryCount < 1) {
+            state.initialRetryCount += 1;
             window.setTimeout(() => {
-              if (!sorryAudioEl || state.activeSong?.id !== song.id) return;
+              if (!sorryAudioEl || state.activeSong?.id !== song.id || state.userPaused) return;
               const retryPromise = sorryAudioEl.play();
               if (retryPromise && typeof retryPromise.catch === 'function') {
                 retryPromise.catch(() => {
@@ -247,7 +498,7 @@ export function startSorrySynchronously() {
                   notify();
                 });
               }
-            }, 180);
+            }, 160);
           } else {
             state.needsTapToPlay = true;
             state.isPlaying = false;
@@ -267,10 +518,13 @@ export function startSorrySynchronously() {
 
 export function playSorry() {
   stopGardenAudio();
-  clearFade();
+  clearUnexpectedRetry();
+  isShuttingDown = false;
 
-  const song = state.activeSong || resolveSorrySong();
+  const song = state.activeSong || commitSorryDecision();
   state.activeSong = song;
+  state.userPaused = false;
+  state.unexpectedPauseRetries = 0;
 
   const audio = ensureSorryAudio(song);
   audio.volume = state.isMuted ? 0 : TARGET_VOLUME;
@@ -286,6 +540,7 @@ export function playSorry() {
         .then(() => {
           state.isPlaying = true;
           state.needsTapToPlay = false;
+          state.needsContinuePill = false;
           notify();
         })
         .catch(() => {
@@ -302,11 +557,14 @@ export function playSorry() {
 }
 
 export function pauseSorry() {
-  clearFade();
+  clearUnexpectedRetry();
+  state.userPaused = true;
   if (sorryAudioEl && !sorryAudioEl.paused) {
     sorryAudioEl.pause();
   }
   state.isPlaying = false;
+  state.needsContinuePill = false;
+  updateMediaSession(state.activeSong, false);
   notify();
 }
 
@@ -336,63 +594,34 @@ export function restartSorryFromOffset() {
   if (!state.activeSong) return;
   state.initialSeekApplied = false;
   state.confirmedPlaying = false;
+  state.loopCount = 0;
   if (sorryAudioEl) {
     applySafeSeek(sorryAudioEl, state.activeSong.startTime);
   }
   playSorry();
 }
 
-export function fadeOutSorry(durationMs = 1800) {
-  if (!sorryAudioEl || sorryAudioEl.paused) return;
-  clearFade();
-
-  const startVol = sorryAudioEl.volume;
-  if (startVol <= 0.01) {
-    pauseSorry();
-    return;
-  }
-
-  const steps = 18;
-  const stepMs = Math.max(40, Math.round(durationMs / steps));
-  let currentStep = 0;
-
-  fadeIntervalId = window.setInterval(() => {
-    currentStep += 1;
-    if (!sorryAudioEl) {
-      clearFade();
-      return;
-    }
-    const factor = Math.max(0, 1 - currentStep / steps);
-    sorryAudioEl.volume = Math.max(0, startVol * factor);
-    if (currentStep >= steps) {
-      clearFade();
-      sorryAudioEl.pause();
-      sorryAudioEl.volume = state.isMuted ? 0 : TARGET_VOLUME;
-      state.isPlaying = false;
-      notify();
-    }
-  }, stepMs);
-}
-
 export function stopSorry() {
-  clearFade();
+  isShuttingDown = true;
+  clearUnexpectedRetry();
+  stopLastSeenHeartbeat();
+  touchLastSeen();
   if (sorryAudioEl) {
     sorryAudioEl.pause();
     sorryAudioEl.removeAttribute('src');
     sorryAudioEl.load();
   }
   state.isPlaying = false;
+  state.userPaused = false;
   state.initialSeekApplied = false;
   state.confirmedPlaying = false;
   state.needsTapToPlay = false;
+  state.needsContinuePill = false;
+  updateMediaSession(null, false);
   notify();
 }
 
 export function getSorryCurrentTime() {
   if (!sorryAudioEl) return state.activeSong?.startTime || 0;
   return sorryAudioEl.currentTime || 0;
-}
-
-export function getSorryAudioElement() {
-  return sorryAudioEl;
 }

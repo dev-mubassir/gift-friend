@@ -1,4 +1,4 @@
-import React, { useState, Suspense, lazy } from 'react';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
 import WelcomeScreen from './components/WelcomeScreen';
 import PasswordScreen from './components/PasswordScreen';
 import MainGreeting from './components/MainGreeting';
@@ -10,7 +10,12 @@ import MusicPlayer from './components/MusicPlayer';
 import FlowerRain from './components/FlowerRain';
 import { useAudio } from './hooks/useAudio';
 import { siteConfig } from './config/content';
-import { startSorrySynchronously, stopSorry } from './audio/audioDirector';
+import {
+  predictSorryDecision,
+  preloadPredictedSorryAudio,
+  startSorrySynchronously,
+  stopSorry,
+} from './audio/audioDirector';
 
 const SorryPage = lazy(() => import('./sorry/SorryPage'));
 
@@ -20,6 +25,11 @@ export default function App() {
   const [flowerBurst, setFlowerBurst] = useState(false);
   const [sorryOrigin, setSorryOrigin] = useState(null);
 
+  // Decide the Sorry song at app boot WITHOUT committing sorry_state
+  useEffect(() => {
+    predictSorryDecision();
+  }, []);
+
   // Background Audio Controller - starts at 80s (1:20)
   const audio = useAudio(siteConfig.music.src, {
     autoPlay: false,
@@ -27,8 +37,9 @@ export default function App() {
     startTime: siteConfig.music.startTime || 80,
   });
 
-  // Step 1: User clicks "Let's begin! ♡" on Welcome Screen
+  // Step 1: User clicks "Let's begin! ♡" on Welcome Screen -> preload predicted Sorry audio on numpad
   const handleStart = () => {
+    preloadPredictedSorryAudio();
     setCurrentScreen('password');
   };
 
@@ -95,10 +106,9 @@ export default function App() {
   return (
     <div
       style={{
-        minHeight: '100vh',
         minHeight: '100dvh',
         position: 'relative',
-        overflowX: 'hidden',
+        overflowX: 'clip',
       }}
     >
       {/* Background Flower Rain / Floating Petals (z-index: 0, behind content; paused/hidden on Sorry page) */}

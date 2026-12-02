@@ -2,26 +2,25 @@ import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { ChevronDown } from 'lucide-react';
 import './sorry.css';
 import {
-  fadeOutSorry,
   playSorry,
-  resolveSorrySong,
+  predictSorryDecision,
   restartSorryFromOffset,
   stopSorry,
   subscribeSorryAudio,
   toggleMuteSorry,
   togglePlaySorry,
 } from '../audio/audioDirector';
-import { useLyricsEngine } from './lyrics/useLyricsEngine';
+import { useWordsEngine } from './words/useWordsEngine';
 import { SORRY_COPY } from './copy';
 import NightSkyBackdrop from './components/NightSkyBackdrop';
 import ChibiCharacter from './components/ChibiCharacter';
-import LyricsStage from './components/LyricsStage';
+import WordsStage from './components/WordsStage';
 import SongExtras from './components/SongExtras';
 import SorryLetter from './components/SorryLetter';
 import SorryPlayerCapsule from './components/SorryPlayerCapsule';
 
 /**
- * "Dil se Maafi" — Code-split Sorry Experience
+ * "Dil se Maafi" — Code-split continuous native-scroll Sorry Experience
  * Loaded dynamically only when secret code 1212 is entered.
  */
 export default function SorryPage({ transitionOrigin, onBackToWelcome }) {
@@ -30,45 +29,57 @@ export default function SorryPage({ transitionOrigin, onBackToWelcome }) {
     isPlaying: false,
     isMuted: false,
     needsTapToPlay: false,
+    needsContinuePill: false,
     duration: 0,
+    loopCount: 0,
   });
-  const [song] = useState(() => resolveSorrySong());
+  const [fallbackSong] = useState(() => predictSorryDecision().song);
   const [showCurtains, setShowCurtains] = useState(true);
   const [impactTick, setImpactTick] = useState(1);
   const [shakeActive, setShakeActive] = useState(false);
+  const [inLetterZone, setInLetterZone] = useState(false);
+  const [revealedIds, setRevealedIds] = useState(() => new Set());
+  const [chapterMood, setChapterMood] = useState(null);
   const [devPanelOpen, setDevPanelOpen] = useState(false);
 
-  const scrollContainerRef = useRef(null);
-  const prevMoodIdRef = useRef(null);
+  const progressBarRef = useRef(null);
+  const heroSentinelRef = useRef(null);
+  const chapterMapRef = useRef(new Map());
+  const closingElRef = useRef(null);
+  const prevMoodRef = useRef(null);
   const wakeLockRef = useRef(null);
 
-  // Subscribe to single audio director
   useEffect(() => {
-    const unsub = subscribeSorryAudio((snap) => {
+    return subscribeSorryAudio((snap) => {
       setAudioSnap(snap);
     });
-    return unsub;
   }, []);
 
-  // Update <meta name="theme-color"> to night-sky indigo while active
+  const activeSong = audioSnap.activeSong || fallbackSong;
+  const theme = activeSong?.theme || 'teal-lanterns';
+
+  // Apply native html scroll-snap class & meta theme-color
   useEffect(() => {
+    const html = document.documentElement;
+    html.classList.add('sorry-html-scroll');
+
     const meta = document.querySelector('meta[name="theme-color"]');
     const prevColor = meta?.getAttribute('content') || '#F7F3E8';
     if (meta) {
-      meta.setAttribute('content', '#0D1021');
+      meta.setAttribute('content', theme === 'golden-dusk' ? '#1B1E36' : '#0E2B2B');
     }
+
     return () => {
+      html.classList.remove('sorry-html-scroll');
       if (meta) {
         meta.setAttribute('content', prevColor);
       }
     };
-  }, []);
+  }, [theme]);
 
-  // Hide entrance curtains after animation completes
+  // Remove entrance curtains after animation finishes
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      setShowCurtains(false);
-    }, 1200);
+    const timer = window.setTimeout(() => setShowCurtains(false), 1150);
     return () => window.clearTimeout(timer);
   }, []);
 
@@ -87,7 +98,7 @@ export default function SorryPage({ transitionOrigin, onBackToWelcome }) {
           }
         }
       } catch {
-        // Gracefully ignore if unsupported or battery saver blocks Wake Lock
+        // Ignore if unsupported
       }
     };
 
@@ -124,52 +135,126 @@ export default function SorryPage({ transitionOrigin, onBackToWelcome }) {
     };
   }, [audioSnap.isPlaying]);
 
-  const activeSong = audioSnap.activeSong || song;
-  const lyrics = useLyricsEngine(
+  const words = useWordsEngine(
     activeSong,
     audioSnap.isPlaying,
-    audioSnap.duration || activeSong?.fallbackDuration
+    audioSnap.duration || activeSong?.fallbackDuration,
+    audioSnap.loopCount,
+    progressBarRef
   );
 
-  // Trigger manga speed-lines & subtle beat shake when mood shifts
+  // Replay entrance impact pulse whenever song loops back to start offset
   useEffect(() => {
-    const nextMoodId = lyrics.mood?.id;
-    if (!nextMoodId) return undefined;
-    if (prevMoodIdRef.current && prevMoodIdRef.current !== nextMoodId) {
-      prevMoodIdRef.current = nextMoodId;
-      const startTimer = window.setTimeout(() => {
-        setImpactTick((t) => t + 1);
-        if (nextMoodId === 'sorry-bow' || nextMoodId === 'determined') {
-          setShakeActive(true);
-        }
-      }, 0);
-      const endTimer = window.setTimeout(() => setShakeActive(false), 420);
-      return () => {
-        window.clearTimeout(startTimer);
-        window.clearTimeout(endTimer);
-      };
+    if (audioSnap.loopCount > 0) {
+      const t = window.setTimeout(() => setImpactTick((v) => v + 1), 0);
+      return () => window.clearTimeout(t);
     }
-    prevMoodIdRef.current = nextMoodId;
     return undefined;
-  }, [lyrics.mood?.id]);
+  }, [audioSnap.loopCount]);
+
+  // ONE shared IntersectionObserver for hero-to-ribbon collapse, chapter reveals, and chapter mood sync
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        let nextChapterMood = null;
+        const newlyRevealed = [];
+
+        for (const entry of entries) {
+          const target = entry.target;
+          if (target === heroSentinelRef.current) {
+            const scrolledPast = !entry.isIntersecting && entry.boundingClientRect.top < 80;
+            setInLetterZone(scrolledPast);
+            if (entry.isIntersecting) {
+              setChapterMood(null);
+            }
+          } else {
+            const id = target.getAttribute('data-chapter-id');
+            const mood = target.getAttribute('data-chapter-mood');
+            if (entry.isIntersecting) {
+              if (id && id !== 'closing') {
+                newlyRevealed.push(id);
+              }
+              if (mood) {
+                nextChapterMood = mood;
+              }
+            }
+          }
+        }
+
+        if (newlyRevealed.length > 0) {
+          setRevealedIds((prev) => {
+            const next = new Set(prev);
+            let changed = false;
+            for (const id of newlyRevealed) {
+              if (!next.has(id)) {
+                next.add(id);
+                changed = true;
+              }
+            }
+            return changed ? next : prev;
+          });
+        }
+
+        if (nextChapterMood) {
+          setChapterMood(nextChapterMood);
+        }
+      },
+      { threshold: [0.05, 0.32] }
+    );
+
+    if (heroSentinelRef.current) observer.observe(heroSentinelRef.current);
+    chapterMapRef.current.forEach((el) => {
+      if (el) observer.observe(el);
+    });
+    if (closingElRef.current) observer.observe(closingElRef.current);
+
+    return () => observer.disconnect();
+  }, []);
+
+  const registerChapterRef = useCallback((id, el) => {
+    if (el) chapterMapRef.current.set(id, el);
+    else chapterMapRef.current.delete(id);
+  }, []);
+
+  const registerClosingRef = useCallback((el) => {
+    closingElRef.current = el;
+  }, []);
+
+  // Effective character mood: follows chapter in view during Letter stage, or song progress in Words stage
+  const effectiveMoodId = inLetterZone && chapterMood ? chapterMood : words.moodId;
+
+  // Trigger manga speed-lines & subtle beat shake on Screen 1 mood shifts (skip heavy full-screen effects while scrolling chapters)
+  useEffect(() => {
+    if (!effectiveMoodId) return undefined;
+    if (prevMoodRef.current && prevMoodRef.current !== effectiveMoodId) {
+      prevMoodRef.current = effectiveMoodId;
+      if (!inLetterZone) {
+        const t1 = window.setTimeout(() => {
+          setImpactTick((t) => t + 1);
+          if (effectiveMoodId === 'sorry-bow' || effectiveMoodId === 'determined') {
+            setShakeActive(true);
+          }
+        }, 0);
+        const t2 = window.setTimeout(() => setShakeActive(false), 380);
+        return () => {
+          window.clearTimeout(t1);
+          window.clearTimeout(t2);
+        };
+      }
+    }
+    prevMoodRef.current = effectiveMoodId;
+    return undefined;
+  }, [effectiveMoodId, inLetterZone]);
 
   const handleScrollToLetter = () => {
     const el = document.getElementById('sorry-letter-section');
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth' });
-    }
+    if (el) el.scrollIntoView({ behavior: 'smooth' });
   };
 
   const handleReplay = useCallback(() => {
-    if (scrollContainerRef.current) {
-      scrollContainerRef.current.scrollTo({ top: 0, behavior: 'smooth' });
-    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
     restartSorryFromOffset();
     setImpactTick((t) => t + 1);
-  }, []);
-
-  const handleReachClosing = useCallback(() => {
-    fadeOutSorry(2200);
   }, []);
 
   const handleBack = useCallback(() => {
@@ -182,7 +267,8 @@ export default function SorryPage({ transitionOrigin, onBackToWelcome }) {
 
   return (
     <div
-      className={`sorry-root is-entering ${shakeActive ? 'sorry-screen-shake' : ''}`}
+      className="sorry-root is-entering"
+      data-sorry-theme={theme}
       style={{
         '--reveal-x': revealX,
         '--reveal-y': revealY,
@@ -196,18 +282,19 @@ export default function SorryPage({ transitionOrigin, onBackToWelcome }) {
         </>
       )}
 
-      {/* Animated Night Sky + Lanterns + Fireflies + Stars */}
-      <NightSkyBackdrop mood={lyrics.mood} />
+      {/* Dual-theme Night Backdrop */}
+      <NightSkyBackdrop theme={theme} moodId={effectiveMoodId} />
 
-      {/* Manga Radial Impact Lines & Speed Lines on entrance / mood shift */}
+      {/* Manga Radial Impact Lines & Speed Lines */}
       <div key={`impact-${impactTick}`} className="sorry-impact-burst" aria-hidden="true" />
       {impactTick > 1 && <div key={`speed-${impactTick}`} className="sorry-speed-lines" aria-hidden="true" />}
 
       {/* Thin top progress thread */}
       <div className="sorry-progress-thread-track" aria-hidden="true">
         <div
+          ref={progressBarRef}
           className="sorry-progress-thread-fill"
-          style={{ transform: `scaleX(${Math.max(0.02, lyrics.songProgress)})` }}
+          style={{ transform: 'scaleX(0.02)' }}
         />
       </div>
 
@@ -229,74 +316,74 @@ export default function SorryPage({ transitionOrigin, onBackToWelcome }) {
             type="button"
             onClick={() => setDevPanelOpen((v) => !v)}
             style={{
-              minHeight: '36px',
+              minHeight: '34px',
               padding: '4px 10px',
               borderRadius: '9999px',
-              background: 'rgba(13, 16, 33, 0.85)',
-              border: '1px solid rgba(252, 224, 155, 0.45)',
-              color: '#FCE09B',
+              background: '#0E2B2B',
+              border: '1px solid rgba(232, 182, 92, 0.5)',
+              color: '#E8B65C',
               fontSize: '0.72rem',
               fontWeight: 600,
             }}
           >
-            {devPanelOpen ? '× Dev Clock' : `⏱ ${lyrics.currentTime.toFixed(1)}s`}
+            {devPanelOpen ? '× Dev Clock' : `⏱ ${words.currentTime.toFixed(1)}s`}
           </button>
 
           {devPanelOpen && (
             <div
               style={{
-                background: 'rgba(13, 16, 33, 0.92)',
-                border: '1px solid rgba(232, 185, 104, 0.5)',
+                background: '#0E2B2B',
+                border: '1px solid rgba(232, 182, 92, 0.6)',
                 borderRadius: '14px',
                 padding: '10px 12px',
                 width: '240px',
                 fontSize: '0.75rem',
-                color: '#FBF6EC',
+                color: '#FBF5E6',
                 display: 'flex',
                 flexDirection: 'column',
                 gap: '8px',
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span>Mock Clock ({activeSong?.startTime}s+)</span>
+                <span>Mock Clock ({words.startOffset}s+)</span>
                 <button
                   type="button"
-                  onClick={lyrics.toggleMockClock}
+                  onClick={words.toggleMockClock}
                   style={{
                     padding: '3px 8px',
                     borderRadius: '8px',
-                    background: lyrics.mockClockEnabled ? '#E8B968' : 'rgba(255,255,255,0.12)',
-                    color: lyrics.mockClockEnabled ? '#141528' : '#FBF6EC',
+                    background: words.mockClockEnabled ? '#E8B65C' : 'rgba(255,255,255,0.12)',
+                    color: words.mockClockEnabled ? '#0E2B2B' : '#FBF5E6',
                     fontWeight: 600,
                   }}
                 >
-                  {lyrics.mockClockEnabled ? 'ON' : 'OFF'}
+                  {words.mockClockEnabled ? 'ON' : 'OFF'}
                 </button>
               </div>
-              {lyrics.mockClockEnabled && (
+              {words.mockClockEnabled && (
                 <>
                   <div style={{ display: 'flex', gap: '6px' }}>
                     <button
                       type="button"
-                      onClick={lyrics.toggleMockPlay}
+                      onClick={words.toggleMockPlay}
                       style={{
                         flex: 1,
                         padding: '4px',
                         borderRadius: '8px',
-                        background: 'rgba(252, 224, 155, 0.2)',
-                        color: '#FCE09B',
+                        background: 'rgba(232, 182, 92, 0.22)',
+                        color: '#E8B65C',
                       }}
                     >
-                      {lyrics.mockPlaying ? 'Pause Mock' : 'Run Mock'}
+                      {words.mockPlaying ? 'Pause Mock' : 'Run Mock'}
                     </button>
                     <button
                       type="button"
-                      onClick={() => lyrics.seekMockClock(activeSong?.startTime || 40)}
+                      onClick={() => words.seekMockClock(words.startOffset)}
                       style={{
                         padding: '4px 8px',
                         borderRadius: '8px',
                         background: 'rgba(255,255,255,0.12)',
-                        color: '#FBF6EC',
+                        color: '#FBF5E6',
                       }}
                     >
                       Reset
@@ -304,11 +391,11 @@ export default function SorryPage({ transitionOrigin, onBackToWelcome }) {
                   </div>
                   <input
                     type="range"
-                    min={activeSong?.startTime || 0}
-                    max={(activeSong?.fallbackDuration || 180)}
+                    min={words.startOffset}
+                    max={words.duration}
                     step={0.5}
-                    value={lyrics.currentTime}
-                    onChange={(e) => lyrics.seekMockClock(Number(e.target.value))}
+                    value={words.currentTime}
+                    onChange={(e) => words.seekMockClock(Number(e.target.value))}
                     aria-label="Mock clock seek"
                   />
                 </>
@@ -318,12 +405,15 @@ export default function SorryPage({ transitionOrigin, onBackToWelcome }) {
         </div>
       )}
 
-      {/* Main Scroll-Snap Container */}
-      <div ref={scrollContainerRef} className="sorry-scroll-container">
-        {/* Stage 1: Lyrics + Chibi Companion + Extras */}
-        <section className="sorry-hero-stage" aria-label="Song and lyrics stage">
-          {/* Top badge */}
-          <div style={{ textAlign: 'center', paddingTop: '6px' }}>
+      {/* Continuous Native Vertical Flow */}
+      <main className="sorry-flow">
+        {/* Screen 1: Big Synced Words + Chibi Boy + Progress Extras */}
+        <section
+          ref={heroSentinelRef}
+          className={`sorry-hero-stage ${shakeActive && !inLetterZone ? 'sorry-screen-shake' : ''}`}
+          aria-label="Synced words stage"
+        >
+          <div style={{ textAlign: 'center', paddingTop: '4px' }}>
             <span
               className="sorry-font-hand"
               style={{
@@ -332,38 +422,31 @@ export default function SorryPage({ transitionOrigin, onBackToWelcome }) {
                 gap: '6px',
                 padding: '4px 14px',
                 borderRadius: '9999px',
-                background: 'rgba(13, 16, 33, 0.48)',
-                border: '1px solid rgba(232, 185, 104, 0.35)',
-                color: '#FCE09B',
+                background: 'rgba(14, 43, 43, 0.65)',
+                border: '1px solid rgba(232, 182, 92, 0.4)',
+                color: '#E8B65C',
                 fontSize: '0.92rem',
               }}
             >
               <span>{SORRY_COPY.headerBadge}</span>
               <span style={{ opacity: 0.65 }}>·</span>
-              <span style={{ fontSize: '0.78rem', opacity: 0.85 }}>{lyrics.mood?.label}</span>
+              <span style={{ fontSize: '0.78rem', opacity: 0.9 }}>{words.moodInfo?.stageLabel}</span>
             </span>
           </div>
 
-          {/* Chibi Anime Character + Origami Sidekick */}
-          <ChibiCharacter moodId={lyrics.mood?.id} />
+          <ChibiCharacter moodId={words.moodId} compact={false} />
 
-          {/* Lyrics Stage (Star of the screen) */}
-          <LyricsStage
-            prevLines={lyrics.prevLines}
-            activeLine={lyrics.activeLine}
-            nextLine={lyrics.nextLine}
-            activeIndex={lyrics.activeIndex}
-            activeWordIndex={lyrics.activeWordIndex}
-            lineProgress={lyrics.lineProgress}
-            mood={lyrics.mood}
-            isPlaceholder={lyrics.isPlaceholder}
-            hasStarted={audioSnap.isPlaying || lyrics.mockPlaying}
+          <WordsStage
+            prevLines={words.prevLines}
+            activeLine={words.activeLine}
+            nextLine={words.nextLine}
+            activeIndex={words.activeIndex}
+            litWordCount={words.litWordCount}
+            moodInfo={words.moodInfo}
           />
 
-          {/* Progress-tied Extras: Kintsugi Heart + Chai + Paper Planes */}
-          <SongExtras songProgress={lyrics.songProgress} moodId={lyrics.mood?.id} />
+          <SongExtras songProgress={words.songProgress} moodId={words.moodId} theme={theme} />
 
-          {/* Swipe-up / Scroll prompt to Letter */}
           <div style={{ textAlign: 'center', marginTop: '10px' }}>
             <button
               type="button"
@@ -372,37 +455,81 @@ export default function SorryPage({ transitionOrigin, onBackToWelcome }) {
                 minHeight: '44px',
                 padding: '8px 16px',
                 borderRadius: '9999px',
-                background: lyrics.lyricsFinished
-                  ? 'rgba(232, 185, 104, 0.22)'
-                  : 'rgba(13, 16, 33, 0.42)',
-                border: `1px solid ${lyrics.lyricsFinished ? 'rgba(252, 224, 155, 0.65)' : 'rgba(251, 246, 236, 0.18)'}`,
-                color: '#FBF6EC',
+                background: 'rgba(14, 43, 43, 0.55)',
+                border: '1px solid rgba(251, 245, 230, 0.24)',
+                color: '#FBF5E6',
                 fontSize: '0.78rem',
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '6px',
               }}
             >
-              <span>{lyrics.lyricsFinished ? SORRY_COPY.lyricsCompleteHint : SORRY_COPY.swipeHint}</span>
-              <ChevronDown size={15} color="#FCE09B" />
+              <span>{SORRY_COPY.swipeHint}</span>
+              <ChevronDown size={15} color="#E8B65C" />
             </button>
           </div>
         </section>
 
-        {/* Stage 2: Scroll-Snap Hinglish/Urdu Letter Cards */}
-        <SorryLetter
-          onReplay={handleReplay}
-          onBack={handleBack}
-          onReachClosing={handleReachClosing}
-        />
-      </div>
+        {/* Stage 2: Sticky Synced Words Ribbon + Sticky Chibi Character + 7 Letter Chapters */}
+        <section aria-label="Letter chapters container" style={{ position: 'relative' }}>
+          <div
+            className={`sorry-sticky-dock theme-${theme}`}
+            aria-label="Sticky synced words and companion"
+            style={{
+              opacity: inLetterZone ? 1 : 0.94,
+              transform: inLetterZone ? 'translateY(0)' : 'translateY(2px)',
+            }}
+          >
+            <div style={{ flex: 1, minWidth: 0, textAlign: 'left' }}>
+              <span
+                className="sorry-font-hand"
+                style={{
+                  display: 'inline-block',
+                  fontSize: '0.72rem',
+                  color: '#E8B65C',
+                  marginBottom: '2px',
+                }}
+              >
+                {words.moodInfo?.stageLabel} · {activeSong?.title}
+              </span>
+              <p
+                className="sorry-font-lyric"
+                style={{
+                  fontStyle: 'italic',
+                  fontWeight: 600,
+                  fontSize: '0.98rem',
+                  lineHeight: 1.28,
+                  color: '#FBF5E6',
+                  overflow: 'hidden',
+                  display: '-webkit-box',
+                  WebkitLineClamp: 2,
+                  WebkitBoxOrient: 'vertical',
+                }}
+              >
+                {words.activeLine?.text}
+              </p>
+            </div>
 
-      {/* Floating Frosted Player Capsule + Tap-to-play fallback */}
+            <ChibiCharacter moodId={effectiveMoodId} compact={true} />
+          </div>
+
+          <SorryLetter
+            revealedIds={revealedIds}
+            registerChapterRef={registerChapterRef}
+            registerClosingRef={registerClosingRef}
+            onReplay={handleReplay}
+            onBack={handleBack}
+            theme={theme}
+          />
+        </section>
+      </main>
+
       <SorryPlayerCapsule
         song={activeSong}
         isPlaying={audioSnap.isPlaying}
         isMuted={audioSnap.isMuted}
         needsTapToPlay={audioSnap.needsTapToPlay}
+        needsContinuePill={audioSnap.needsContinuePill}
         onTogglePlay={togglePlaySorry}
         onToggleMute={toggleMuteSorry}
         onTapToPlay={playSorry}

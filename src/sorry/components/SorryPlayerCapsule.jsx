@@ -3,23 +3,26 @@ import { Play, Pause, Volume2, VolumeX, Music2 } from 'lucide-react';
 import { SORRY_COPY } from '../copy';
 
 /**
- * Floating Frosted Player Capsule for the Sorry Page.
- * Mirrors the botanical MusicPlayer capsule styling in night-indigo + gold,
- * with >= 44px touch targets and a large themed "Tap to play" button if autoplay is blocked.
+ * Floating Player Capsule for the Sorry Page.
+ * Touch targets >= 44px. Displays "Tap to play ♪" if initial autoplay was rejected,
+ * or "Tap to continue the song ♪" if unexpected pause recovery needs user gesture.
  */
 export default function SorryPlayerCapsule({
   song,
   isPlaying,
   isMuted,
   needsTapToPlay,
+  needsContinuePill,
   onTogglePlay,
   onToggleMute,
   onTapToPlay,
 }) {
+  const showRecoveryPill = !isPlaying && (needsTapToPlay || needsContinuePill);
+  const pillText = needsContinuePill ? SORRY_COPY.tapToContinueButton : SORRY_COPY.tapToPlayButton;
+
   return (
     <>
-      {/* Large themed "Tap to play" prompt if mobile browser blocked autoplay */}
-      {needsTapToPlay && !isPlaying && (
+      {showRecoveryPill && (
         <div
           style={{
             position: 'fixed',
@@ -37,43 +40,41 @@ export default function SorryPlayerCapsule({
             onClick={onTapToPlay}
             style={{
               width: '100%',
-              minHeight: '54px',
-              padding: '12px 20px',
+              minHeight: '50px',
+              padding: '10px 18px',
               borderRadius: '9999px',
-              background: 'linear-gradient(135deg, #FCE09B 0%, #E8B968 100%)',
-              color: '#141528',
+              background: 'linear-gradient(135deg, #E8B65C 0%, #F2C6CF 100%)',
+              color: '#0E2B2B',
               fontWeight: 700,
-              fontSize: '1rem',
+              fontSize: '0.96rem',
               display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',
-              gap: '10px',
-              border: '2px solid #FFFDF7',
-              boxShadow: '0 14px 32px rgba(7, 9, 20, 0.55)',
+              gap: '9px',
+              border: '2px solid #FBF5E6',
+              boxShadow: '0 12px 26px rgba(4, 15, 15, 0.5)',
             }}
           >
-            <Music2 size={20} />
-            <span>{SORRY_COPY.tapToPlayButton}</span>
+            <Music2 size={19} />
+            <span>{pillText}</span>
           </button>
         </div>
       )}
 
-      {/* Floating Frosted Player Capsule */}
       <div
         style={{
           position: 'fixed',
-          bottom: 'calc(16px + env(safe-area-inset-bottom, 0px))',
-          right: '16px',
+          bottom: 'calc(14px + env(safe-area-inset-bottom, 0px))',
+          right: '14px',
           zIndex: 50,
-          background: 'rgba(13, 16, 33, 0.82)',
-          backdropFilter: 'blur(10px)',
-          border: '1.5px solid rgba(232, 185, 104, 0.45)',
+          background: '#103232',
+          border: '1.5px solid rgba(232, 182, 92, 0.5)',
           borderRadius: '9999px',
-          padding: '5px 10px',
+          padding: '4px 8px',
           display: 'flex',
           alignItems: 'center',
           gap: '8px',
-          boxShadow: '0 10px 26px rgba(5, 7, 18, 0.5)',
+          boxShadow: '0 10px 24px rgba(4, 15, 15, 0.48)',
         }}
       >
         <button
@@ -87,9 +88,9 @@ export default function SorryPlayerCapsule({
             minHeight: '44px',
             borderRadius: '50%',
             background: isPlaying
-              ? 'linear-gradient(135deg, #E8B968, #C98D3E)'
-              : 'rgba(251, 246, 236, 0.14)',
-            color: isPlaying ? '#141528' : '#FCE09B',
+              ? 'linear-gradient(135deg, #E8B65C, #D0923E)'
+              : 'rgba(251, 245, 230, 0.14)',
+            color: isPlaying ? '#0E2B2B' : '#E8B65C',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -103,8 +104,8 @@ export default function SorryPlayerCapsule({
             style={{
               fontSize: '0.78rem',
               fontWeight: 600,
-              color: '#FBF6EC',
-              maxWidth: '126px',
+              color: '#FBF5E6',
+              maxWidth: '122px',
               overflow: 'hidden',
               textOverflow: 'ellipsis',
               whiteSpace: 'nowrap',
@@ -115,8 +116,8 @@ export default function SorryPlayerCapsule({
           <p
             style={{
               fontSize: '0.66rem',
-              color: 'rgba(251, 246, 236, 0.65)',
-              maxWidth: '126px',
+              color: 'rgba(251, 245, 230, 0.68)',
+              maxWidth: '122px',
               overflow: 'hidden',
               textOverflow: 'ellipsis',
               whiteSpace: 'nowrap',
@@ -126,7 +127,6 @@ export default function SorryPlayerCapsule({
           </p>
         </div>
 
-        {/* Equalizer bars */}
         <div
           aria-hidden="true"
           style={{
@@ -140,7 +140,7 @@ export default function SorryPlayerCapsule({
           <span
             style={{
               width: '3px',
-              background: '#FCE09B',
+              background: '#E8B65C',
               borderRadius: '2px',
               height: isPlaying ? '14px' : '4px',
               animation: isPlaying ? 'equalizeBar1 0.8s ease-in-out infinite' : 'none',
@@ -149,7 +149,7 @@ export default function SorryPlayerCapsule({
           <span
             style={{
               width: '3px',
-              background: '#E8B968',
+              background: '#A9BFA0',
               borderRadius: '2px',
               height: isPlaying ? '10px' : '6px',
               animation: isPlaying ? 'equalizeBar2 0.7s ease-in-out infinite' : 'none',
@@ -158,7 +158,7 @@ export default function SorryPlayerCapsule({
           <span
             style={{
               width: '3px',
-              background: '#F59BB1',
+              background: '#F2C6CF',
               borderRadius: '2px',
               height: isPlaying ? '15px' : '4px',
               animation: isPlaying ? 'equalizeBar3 0.9s ease-in-out infinite' : 'none',
@@ -176,7 +176,7 @@ export default function SorryPlayerCapsule({
             minWidth: '44px',
             minHeight: '44px',
             borderRadius: '50%',
-            color: isMuted ? '#F59BB1' : 'rgba(251, 246, 236, 0.85)',
+            color: isMuted ? '#F2C6CF' : 'rgba(251, 245, 230, 0.85)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',

@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowRight, KeyRound, Heart } from 'lucide-react';
+import { ArrowRight, KeyRound } from 'lucide-react';
 import { siteConfig } from '../config/content';
 import { BotanicalWreath, BlossomIcon, BotanicalSprig } from './BotanicalDecorations';
 
@@ -154,7 +154,6 @@ export default function WelcomeScreen({ onStart }) {
           <span
             aria-hidden="true"
             style={{
-              position: 'relative',
               display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -167,12 +166,6 @@ export default function WelcomeScreen({ onStart }) {
             }}
           >
             <KeyRound size={13} color="#526B53" />
-            <Heart
-              size={8}
-              color="#D4A373"
-              fill="#D4A373"
-              style={{ position: 'absolute', bottom: '3px', right: '3px' }}
-            />
           </span>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
             <span>{welcome.secondPageNote}</span>

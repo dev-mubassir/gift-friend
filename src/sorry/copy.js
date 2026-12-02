@@ -1,95 +1,79 @@
 /**
- * Copy for the "Dil se Maafi" experience.
- * Tone: sincere, warm, respectful friend.
- * Rules:
- *  - Strictly aap / aapka / aapko / aapki / aapse only.
- *  - Light Urdu vocabulary (maafi, sharminda, dil se, dua, qeemti, shukriya, sukoon).
- *  - Zero mention of recipient's name or any hint of what happened.
- *  - 10 short cards, one idea each, max 20 words per card.
+ * Sincere Friendship Hinglish / Light Urdu Copy ("Dil se Maafi")
+ * Rules enforced:
+ * - Strictly aap / aapka / aapko / aapki / aapse pronouns only.
+ * - Light Urdu (maafi, sharminda, dil se, qeemti, shukriya, sukoon, dua).
+ * - Zero mention of recipient's name or any hint of what happened.
+ * - Respectful friendship tone only (no romantic or religious wording).
  */
 
 export const SORRY_COPY = {
   headerBadge: 'Dil Se Maafi',
-  swipeHint: 'Upar swipe karein — ek chhota sa khat aapke liye',
-  lyricsCompleteHint: 'Neeche ek chhota sa khat intezaar kar raha hai',
+  swipeHint: 'Neeche scroll karein — kuch dil ki baatein aapke liye',
   holdHeartHint: 'Dil ko thodi der daba ke rakhein',
   chaiNote: 'Ek cup garam chai, thoda sa sukoon',
-  tapToPlayTitle: 'Gaana sunne ke liye tap karein',
   tapToPlayButton: 'Tap to play ♪',
+  tapToContinueButton: 'Tap to continue the song ♪',
   replayButton: 'Phir se dekhein',
   backButton: 'Wapas jaayein',
-  closingLine: 'Koi jaldi nahi. Bas aap hamesha khush rahein, yahi dua hai.',
+  closingLine: 'Koi jaldi nahi. Bas aap hamesha khush aur sukoon mein rahein.',
   signOff: '- Aapka dost',
-  cards: [
+  chapters: [
     {
       id: 1,
-      panelTag: '01 · Dil Se',
+      tag: '01 · Khamoshi',
       sfx: 'sorry!',
+      mood: 'sorry-bow',
       reveal: 'wipe-diagonal',
       text: 'Sorry, dil se.',
     },
     {
       id: 2,
-      panelTag: '02 · Ehsaas',
+      tag: '02 · Ehsaas',
       sfx: 'huff...',
+      mood: 'nervous',
       reveal: 'slide-tilt',
-      text: 'Jo bhi hua, uske liye main sach mein bahut sharminda hoon.',
+      text: 'Jo bhi hua, uske liye main sach mein sharminda hoon.',
     },
     {
       id: 3,
-      panelTag: '03 · Maafi',
-      sfx: null,
+      tag: '03 · Maafi',
+      sfx: 'shh...',
+      mood: 'teary',
       reveal: 'ink-bloom',
       text: 'Meri wajah se aapko jo bhi takleef hui, uske liye dil se maafi.',
     },
     {
       id: 4,
-      panelTag: '04 · Qeemti',
-      sfx: 'dhak-dhak',
+      tag: '04 · Dosti',
+      sfx: 'dil se!',
+      mood: 'determined',
       reveal: 'parallax-lines',
-      text: 'Aapki dosti aur aapka sukoon mere liye bahut qeemti hai.',
+      text: 'Aapki dosti mere liye bahut qeemti hai.',
     },
     {
       id: 5,
-      panelTag: '05 · Kami',
-      sfx: null,
+      tag: '05 · Umeed',
+      sfx: 'umeed ♪',
+      mood: 'hopeful',
       reveal: 'mask-curtain',
-      text: 'Mujhe aapki baatein aur aapki hansi ki bahut kami mehsoos hoti hai.',
+      text: 'Bas itni dua hai ki hum pehle ki tarah normal baat kar saken. Sab kuch bhula ke.',
     },
     {
       id: 6,
-      panelTag: '06 · Dua',
-      sfx: 'please ♡',
+      tag: '06 · Waqt',
+      sfx: 'dhak-dhak',
+      mood: 'blush',
       reveal: 'wipe-diagonal',
-      text: 'Bas ek chhoti si dua hai — please sab bhula ke pehle ki tarah normal baat kar saken.',
+      text: 'Koi jaldi nahi. Jab aapka dil kahe, tab.',
     },
     {
       id: 7,
-      panelTag: '07 · Waqt',
-      sfx: 'shh...',
-      reveal: 'slide-tilt',
-      text: 'Koi jaldi nahi hai, aur koi pressure bhi nahi. Jab aapka dil kahe, tab.',
-    },
-    {
-      id: 8,
-      panelTag: '08 · Khushi',
-      sfx: null,
+      tag: '07 · Shukriya',
+      sfx: 'sukoon ♡',
+      mood: 'relieved-smile',
       reveal: 'ink-bloom',
-      text: 'Aapki muskurahat aur sukoon hamesha sabse zyada zaroori hai.',
-    },
-    {
-      id: 9,
-      panelTag: '09 · Shukriya',
-      sfx: 'sukoon',
-      reveal: 'parallax-lines',
-      text: 'Shukriya, itna waqt nikal kar yeh sab dekhne ke liye.',
-    },
-    {
-      id: 10,
-      panelTag: '10 · Hamesha',
-      sfx: '♡',
-      reveal: 'mask-curtain',
-      text: 'Sab kuch bhula ke phir se wahi purani dosti ka intezaar rahega.',
+      text: 'Shukriya, yeh sab dekhne ke liye. Aapki muskurahat hamesha aise hi bani rahe.',
     },
   ],
 };

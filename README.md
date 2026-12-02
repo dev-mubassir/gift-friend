@@ -58,11 +58,12 @@ An elegant, mobile-first interactive digital keepsake created as a personal frie
    - Floating frosted capsule with Play/Pause, Mute, animated equalizer bars, and song title.
    - Gracefully handles browser restrictions and seeks to 80s seamlessly.
 
-10. **Code-Split "Dil se Maafi" Page (`1212`) & Lazy Asset Loading**
+10. **Code-Split "Dil se Maafi" Page (`1212`) & Preview Hooks**
    - Dynamically imported via `React.lazy(() => import('./sorry/SorryPage'))` so the main garden bundle stays lightweight.
-   - Centralized audio director (`src/audio/audioDirector.js`) ensures only one song plays at any moment.
-   - Visit-based song selection (`localStorage` `sorry_visit_count` + `sessionStorage` `sorry_session_song`): first visit plays *Bulleya* from `40s`; visit 2+ plays *Dagabaaz Re* from `80s`, locked for the browser session.
-   - Only the chosen song's MP3 (`/audio/<song>.mp3`), its LRC (`/lyrics/<song>.lrc`), and optional mood sidecar (`/lyrics/<song>.moods.json`) are lazy-loaded when entering the Sorry page.
+   - Centralized audio director (`src/audio/audioDirector.js`) ensures only one song plays at any moment, predicts the song at boot, preloads while on the numpad, loops seamlessly back to the start offset, and auto-recovers from unexpected pauses.
+   - Visit-based song selection (`localStorage` `sorry_state` = `{ count, song, lastSeen }`): first visit plays *Bulleya* from `40s` (starlit teal night + lanterns); reloading within `120s` keeps the same song; returning after `120s+` advances to *Dagabaaz Re* from `80s` (warm golden dusk + paper planes + chai cup).
+   - **Preview URL Hooks**: append `?preview=bulleya` or `?preview=dagabaaz` to force either song when `1212` is entered without reading or writing `sorry_state`.
+   - Original Words Engine (`src/sorry/words/bulleya.json` and `dagabaaz-re.json`) drives `requestAnimationFrame`-synced words, mood expressions, and continuous sticky-ribbon + chapter scrolling.
 
 ---
 
