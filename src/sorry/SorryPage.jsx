@@ -441,8 +441,8 @@ export default function SorryPage({ transitionOrigin, onBackToWelcome }) {
             activeLine={words.activeLine}
             nextLine={words.nextLine}
             activeIndex={words.activeIndex}
-            litWordCount={words.litWordCount}
             moodInfo={words.moodInfo}
+            subscribeFrame={words.subscribeFrame}
           />
 
           <SongExtras songProgress={words.songProgress} moodId={words.moodId} theme={theme} />

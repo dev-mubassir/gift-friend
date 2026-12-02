@@ -348,13 +348,54 @@ html.sorry-html-scroll {
   font-family: var(--sorry-font-lyric);
   font-style: italic;
   font-weight: 600;
-  font-size: clamp(1.48rem, 6vw, 2.15rem);
-  line-height: 1.32;
-  color: var(--cream);
+  font-size: clamp(1.38rem, 5.6vw, 2.08rem);
+  line-height: 1.38;
+  color: rgba(251, 245, 230, 0.45);
   text-align: center;
-  text-shadow: 0 3px 14px rgba(5, 16, 16, 0.55);
+  text-shadow: 0 3px 12px rgba(5, 16, 16, 0.45);
   overflow-wrap: break-word;
   word-break: break-word;
+}
+
+/* Read-along word layers: 45% dim ghost + GPU clip-path gold sweep */
+.read-word {
+  position: relative;
+  display: inline-block;
+  vertical-align: baseline;
+}
+
+.read-word-ghost {
+  color: rgba(251, 245, 230, 0.45);
+}
+
+.read-word-gold {
+  position: absolute;
+  inset: 0;
+  color: var(--gold);
+  clip-path: inset(0 100% 0 0);
+  pointer-events: none;
+  text-shadow: 0 0 10px rgba(232, 182, 92, 0.25);
+}
+
+.read-word-gold.is-emph {
+  text-decoration: underline rgba(232, 182, 92, 0.5) 2px;
+  text-underline-offset: 5px;
+}
+
+/* Glowing reading dot traveling along the baseline */
+.reading-dot {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 7px;
+  height: 7px;
+  margin-left: -3.5px;
+  border-radius: 50%;
+  background: var(--gold);
+  box-shadow: 0 0 8px rgba(232, 182, 92, 0.9), 0 0 14px rgba(251, 245, 230, 0.5);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.16s ease;
 }
 
 /* 1. word-rise */

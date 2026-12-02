@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { getSorryCurrentTime } from '../../audio/audioDirector';
 import bulleyaWords from './bulleya.json';
 import dagabaazWords from './dagabaaz-re.json';
-import { pickTransitionVariant } from './transitions';
 
 const WORD_SETS = {
   bulleya: bulleyaWords,
@@ -10,54 +9,14 @@ const WORD_SETS = {
 };
 
 export const MOOD_PALETTES = {
-  nervous: {
-    id: 'nervous',
-    stageLabel: 'Khamoshi',
-    sfx: 'huff...',
-    accent: '#A9BFA0',
-  },
-  'sorry-bow': {
-    id: 'sorry-bow',
-    stageLabel: 'Maafi',
-    sfx: 'sorry!',
-    accent: '#E8B65C',
-  },
-  teary: {
-    id: 'teary',
-    stageLabel: 'Maafi',
-    sfx: 'shh...',
-    accent: '#B9A7D6',
-  },
-  hopeful: {
-    id: 'hopeful',
-    stageLabel: 'Umeed',
-    sfx: 'umeed ♪',
-    accent: '#E8B65C',
-  },
-  blush: {
-    id: 'blush',
-    stageLabel: 'Umeed',
-    sfx: 'dhak-dhak',
-    accent: '#F2C6CF',
-  },
-  determined: {
-    id: 'determined',
-    stageLabel: 'Umeed',
-    sfx: 'dil se!',
-    accent: '#A9BFA0',
-  },
-  'relieved-smile': {
-    id: 'relieved-smile',
-    stageLabel: 'Wapas',
-    sfx: 'sukoon ♡',
-    accent: '#E8B65C',
-  },
-  laughing: {
-    id: 'laughing',
-    stageLabel: 'Wapas',
-    sfx: 'hehe ☆',
-    accent: '#F2C6CF',
-  },
+  nervous: { id: 'nervous', stageLabel: 'Khamoshi', sfx: 'huff...', accent: '#A9BFA0' },
+  'sorry-bow': { id: 'sorry-bow', stageLabel: 'Maafi', sfx: 'sorry!', accent: '#E8B65C' },
+  teary: { id: 'teary', stageLabel: 'Maafi', sfx: 'shh...', accent: '#B9A7D6' },
+  hopeful: { id: 'hopeful', stageLabel: 'Umeed', sfx: 'umeed ♪', accent: '#E8B65C' },
+  blush: { id: 'blush', stageLabel: 'Umeed', sfx: 'dhak-dhak', accent: '#F2C6CF' },
+  determined: { id: 'determined', stageLabel: 'Umeed', sfx: 'dil se!', accent: '#A9BFA0' },
+  'relieved-smile': { id: 'relieved-smile', stageLabel: 'Wapas', sfx: 'sukoon ♡', accent: '#E8B65C' },
+  laughing: { id: 'laughing', stageLabel: 'Wapas', sfx: 'hehe ☆', accent: '#F2C6CF' },
 };
 
 function findActiveLineIndex(lines, currentTime) {
@@ -81,9 +40,33 @@ function findActiveLineIndex(lines, currentTime) {
 }
 
 /**
- * Low-overhead rAF-driven Original Words Engine.
- * Drives DOM progress bar via ref directly on rAF (zero React re-renders per frame)
- * and only triggers React state updates when line index, karaoke word count, or 5% mend step changes.
+ * Compute highlight duration per spec:
+ * clamp(slotLength * 0.85, 1.2s, wordCount * 0.55s),
+ * capped safely so it always finishes before the next line.
+ */
+export function computeHighlightDuration(slotLength, wordCount) {
+  const safeSlot = Math.max(0.5, slotLength);
+  const upperBound = Math.max(1.2, wordCount * 0.55);
+  const raw = Math.min(upperBound, Math.max(1.2, safeSlot * 0.85));
+  return Math.min(raw, Math.max(0.45, safeSlot * 0.94));
+}
+
+function buildWordRanges(words) {
+  const weights = words.map((w) => Math.max(1, w.length + 0.6));
+  const total = weights.reduce((acc, v) => acc + v, 0) || 1;
+  let cursor = 0;
+  return weights.map((wt) => {
+    const start = cursor / total;
+    cursor += wt;
+    const end = cursor / total;
+    return { start, end };
+  });
+}
+
+/**
+ * Low-overhead rAF-driven Original Words + Read-Along Engine.
+ * Drives DOM progress bar, per-word gold highlight, reading dot, and character gaze
+ * directly via subscribers on rAF (zero React re-renders per frame).
  */
 export function useWordsEngine(song, isPlaying, actualDuration, loopCount = 0, progressBarRef = null) {
   const songId = song?.id || 'bulleya';
@@ -97,15 +80,22 @@ export function useWordsEngine(song, isPlaying, actualDuration, loopCount = 0, p
       const time = startOffset + item.p * span;
       const nextP = idx + 1 < raw.length ? raw[idx + 1].p : 1;
       const endTime = Math.max(time + 0.6, startOffset + nextP * span);
+      const slotLength = Math.max(0.6, endTime - time);
+      const words = item.text.split(/\s+/);
+      const highlightDuration = computeHighlightDuration(slotLength, words.length);
       return {
         id: `${songId}-w-${idx}`,
         index: idx,
         p: item.p,
         time,
         endTime,
+        slotLength,
+        highlightDuration,
         text: item.text,
-        words: item.text.split(/\s+/),
+        words,
+        wordRanges: buildWordRanges(words),
         mood: item.mood || 'sorry-bow',
+        gesture: item.gesture || null,
         fx: item.fx || 'sparkle',
       };
     });
@@ -115,6 +105,13 @@ export function useWordsEngine(song, isPlaying, actualDuration, loopCount = 0, p
   useEffect(() => {
     linesRef.current = lines;
   }, [lines]);
+
+  // Direct rAF subscribers for 60fps read-along & gaze without React re-renders
+  const frameListenersRef = useRef(new Set());
+  const subscribeFrame = useCallback((fn) => {
+    frameListenersRef.current.add(fn);
+    return () => frameListenersRef.current.delete(fn);
+  }, []);
 
   // Dev-only mock clock
   const [mockClockEnabled, setMockClockEnabled] = useState(false);
@@ -129,13 +126,20 @@ export function useWordsEngine(song, isPlaying, actualDuration, loopCount = 0, p
   const [frameState, setFrameState] = useState(() => ({
     currentTime: startOffset,
     activeIndex: 0,
-    litWordCount: 1,
     songProgress: 0,
+    isHighlighting: true,
     moodId: lines[0]?.mood || 'nervous',
+    gesture: lines[0]?.gesture || null,
     fx: lines[0]?.fx || 'sweat',
   }));
 
-  const lastEmitRef = useRef({ activeIndex: -1, litWordCount: -1, mendStep: -1, moodId: '', lastBarNow: 0 });
+  const lastEmitRef = useRef({
+    activeIndex: -1,
+    mendStep: -1,
+    moodId: '',
+    isHighlighting: true,
+    lastBarNow: 0,
+  });
 
   useEffect(() => {
     if (!song) return undefined;
@@ -168,41 +172,53 @@ export function useWordsEngine(song, isPlaying, actualDuration, loopCount = 0, p
       const activeIndex = findActiveLineIndex(list, currentTime);
       const activeLine = list[activeIndex] || list[0];
 
-      const lineSpan = Math.max(0.4, activeLine.endTime - activeLine.time);
-      const lineProgress = Math.min(1, Math.max(0, (currentTime - activeLine.time) / lineSpan));
+      const elapsedInLine = Math.max(0, currentTime - activeLine.time);
+      const highlightProgress = Math.min(1, elapsedInLine / Math.max(0.4, activeLine.highlightDuration));
+      const isHighlighting =
+        (isPlaying || (import.meta.env.DEV && mockClockEnabled && mockPlaying)) &&
+        highlightProgress > 0.005 &&
+        highlightProgress < 0.995;
+
       const songProgress = Math.min(1, Math.max(0, (currentTime - startOffset) / Math.max(1, duration - startOffset)));
 
-      // Update top progress thread via DOM ref at ~10fps (CSS linear transition smooths in between)
+      // Update top progress thread via DOM ref (~10fps)
       if (progressBarRef?.current && now - lastEmitRef.current.lastBarNow >= 100) {
         lastEmitRef.current.lastBarNow = now;
         progressBarRef.current.style.transform = `scaleX(${Math.max(0.02, songProgress)})`;
       }
 
-      const isKaraoke = pickTransitionVariant(activeIndex) === 'karaoke-fill';
-      const litWordCount = isKaraoke
-        ? Math.max(1, Math.ceil(lineProgress * activeLine.words.length))
-        : activeLine.words.length;
-      const mendStep = Math.round(songProgress * 20); // 5% steps for kintsugi heart / extras
+      // Notify direct DOM subscribers (read-along word clip-path + reading dot + character gaze)
+      const framePayload = {
+        currentTime,
+        activeIndex,
+        activeLine,
+        highlightProgress,
+        isHighlighting,
+        songProgress,
+      };
+      frameListenersRef.current.forEach((fn) => fn(framePayload));
 
+      const mendStep = Math.round(songProgress * 20);
       if (
         lastEmitRef.current.activeIndex !== activeIndex ||
         lastEmitRef.current.moodId !== activeLine.mood ||
         lastEmitRef.current.mendStep !== mendStep ||
-        (isKaraoke && lastEmitRef.current.litWordCount !== litWordCount)
+        lastEmitRef.current.isHighlighting !== isHighlighting
       ) {
         lastEmitRef.current = {
           ...lastEmitRef.current,
           activeIndex,
-          litWordCount,
           mendStep,
           moodId: activeLine.mood,
+          isHighlighting,
         };
         setFrameState({
           currentTime,
           activeIndex,
-          litWordCount,
           songProgress,
+          isHighlighting,
           moodId: activeLine.mood,
+          gesture: activeLine.gesture,
           fx: activeLine.fx,
         });
       }
@@ -256,6 +272,7 @@ export function useWordsEngine(song, isPlaying, actualDuration, loopCount = 0, p
     activeLine,
     nextLine,
     moodInfo,
+    subscribeFrame,
     mockClockEnabled,
     mockPlaying,
     toggleMockClock,
