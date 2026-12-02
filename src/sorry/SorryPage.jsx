@@ -447,25 +447,25 @@ export default function SorryPage({ transitionOrigin, onBackToWelcome }) {
 
           <SongExtras songProgress={words.songProgress} moodId={words.moodId} theme={theme} />
 
-          <div style={{ textAlign: 'center', marginTop: '10px' }}>
+          <div style={{ textAlign: 'center', marginTop: '10px', paddingRight: '96px', paddingLeft: '8px' }}>
             <button
               type="button"
               onClick={handleScrollToLetter}
               style={{
                 minHeight: '44px',
-                padding: '8px 16px',
+                padding: '8px 14px',
                 borderRadius: '9999px',
                 background: 'rgba(14, 43, 43, 0.55)',
                 border: '1px solid rgba(251, 245, 230, 0.24)',
                 color: '#FBF5E6',
-                fontSize: '0.78rem',
+                fontSize: '0.74rem',
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '6px',
               }}
             >
               <span>{SORRY_COPY.swipeHint}</span>
-              <ChevronDown size={15} color="#E8B65C" />
+              <ChevronDown size={14} color="#E8B65C" />
             </button>
           </div>
         </section>
@@ -525,7 +525,6 @@ export default function SorryPage({ transitionOrigin, onBackToWelcome }) {
       </main>
 
       <SorryPlayerCapsule
-        song={activeSong}
         isPlaying={audioSnap.isPlaying}
         isMuted={audioSnap.isMuted}
         needsTapToPlay={audioSnap.needsTapToPlay}

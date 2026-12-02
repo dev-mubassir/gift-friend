@@ -286,6 +286,61 @@ html.sorry-html-scroll {
 }
 
 /* ==========================================================================
+   COMPACT SORRY-PAGE PLAYER CAPSULE (<=40px tall, ~96px wide, 44px tap ::before)
+   ========================================================================== */
+
+.sorry-player-capsule--compact {
+  position: fixed;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  right: calc(12px + env(safe-area-inset-right, 0px));
+  z-index: 50;
+  height: 36px;
+  max-height: 40px;
+  width: 92px;
+  background: rgba(16, 50, 50, 0.92);
+  border: 1.5px solid rgba(232, 182, 92, 0.52);
+  border-radius: 9999px;
+  padding: 2px 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  box-shadow: 0 8px 18px rgba(4, 15, 15, 0.42);
+  opacity: 0.55;
+  transition: opacity 0.22s ease, transform 0.18s ease;
+}
+
+.sorry-player-capsule--compact.is-active,
+.sorry-player-capsule--compact:active,
+.sorry-player-capsule--compact:focus-within {
+  opacity: 1;
+}
+
+.sorry-player-capsule--compact .sorry-player-btn {
+  position: relative;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  touch-action: manipulation;
+}
+
+/* Invisible 44x44px hit-area expansion */
+.sorry-player-capsule--compact .sorry-player-btn::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 44px;
+  height: 44px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+}
+
+/* ==========================================================================
    WORDS TRANSITION VARIANTS (9 deterministic non-repeating variants)
    ========================================================================== */
 
