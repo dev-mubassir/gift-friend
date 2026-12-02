@@ -7,8 +7,7 @@ import { SORRY_COPY } from '../copy';
  * + progressive-enhancement CSS animation-timeline: view().
  * Each chapter uses contain: layout paint and zero backdrop-filter.
  */
-const SorryLetter = React.memo(function SorryLetter({
-  revealedIds,
+export default React.memo(function SorryLetter({
   registerChapterRef,
   registerClosingRef,
   onReplay,
@@ -29,7 +28,6 @@ const SorryLetter = React.memo(function SorryLetter({
       }}
     >
       {SORRY_COPY.chapters.map((chapter, idx) => {
-        const isVisible = revealedIds.has(String(chapter.id));
         const revealClass = `reveal-${chapter.reveal || 'wipe-diagonal'}`;
         return (
           <article
@@ -37,7 +35,7 @@ const SorryLetter = React.memo(function SorryLetter({
             ref={(el) => registerChapterRef(chapter.id, el)}
             data-chapter-id={chapter.id}
             data-chapter-mood={chapter.mood}
-            className={`sorry-chapter-card ${revealClass} ${isVisible ? 'is-visible' : ''}`}
+            className={`sorry-chapter-card ${revealClass}`}
             style={{
               background: idx % 2 === 1 ? '#FFFDF7' : 'var(--cream)',
             }}
@@ -187,5 +185,3 @@ const SorryLetter = React.memo(function SorryLetter({
     </div>
   );
 });
-
-export default SorryLetter;

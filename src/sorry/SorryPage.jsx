@@ -38,7 +38,6 @@ export default function SorryPage({ transitionOrigin, onBackToWelcome }) {
   const [impactTick, setImpactTick] = useState(1);
   const [shakeActive, setShakeActive] = useState(false);
   const [inLetterZone, setInLetterZone] = useState(false);
-  const [revealedIds, setRevealedIds] = useState(() => new Set());
   const [chapterMood, setChapterMood] = useState(null);
   const [devPanelOpen, setDevPanelOpen] = useState(false);
   const [debugMoodOverride, setDebugMoodOverride] = useState(null);
@@ -163,12 +162,11 @@ export default function SorryPage({ transitionOrigin, onBackToWelcome }) {
     return undefined;
   }, [audioSnap.loopCount]);
 
-  // ONE shared IntersectionObserver for hero-to-ribbon collapse, chapter reveals, and chapter mood sync
+  // ONE shared IntersectionObserver for hero-to-ribbon collapse, chapter reveals (direct class toggle), and chapter mood sync
   useEffect(() => {
     const observer = new IntersectionObserver(
       (entries) => {
         let nextChapterMood = null;
-        const newlyRevealed = [];
 
         for (const entry of entries) {
           const target = entry.target;
@@ -182,28 +180,14 @@ export default function SorryPage({ transitionOrigin, onBackToWelcome }) {
             const id = target.getAttribute('data-chapter-id');
             const mood = target.getAttribute('data-chapter-mood');
             if (entry.isIntersecting) {
-              if (id && id !== 'closing') {
-                newlyRevealed.push(id);
+              if (id && id !== 'closing' && !target.classList.contains('is-visible')) {
+                target.classList.add('is-visible');
               }
               if (mood) {
                 nextChapterMood = mood;
               }
             }
           }
-        }
-
-        if (newlyRevealed.length > 0) {
-          setRevealedIds((prev) => {
-            const next = new Set(prev);
-            let changed = false;
-            for (const id of newlyRevealed) {
-              if (!next.has(id)) {
-                next.add(id);
-                changed = true;
-              }
-            }
-            return changed ? next : prev;
-          });
         }
 
         if (nextChapterMood) {
@@ -236,9 +220,12 @@ export default function SorryPage({ transitionOrigin, onBackToWelcome }) {
   const effectiveGesture = debugGestureOverride || (inLetterZone && chapterMood ? null : words.gesture);
 
   const handleDotXChange = useCallback((normX) => {
-    heroChibiRef.current?.setGaze(normX);
-    stickyChibiRef.current?.setGaze(normX);
-  }, []);
+    if (!inLetterZone) {
+      heroChibiRef.current?.setGaze(normX);
+    } else {
+      stickyChibiRef.current?.setGaze(normX);
+    }
+  }, [inLetterZone]);
 
   // Trigger manga speed-lines & subtle beat shake on Screen 1 mood shifts (skip heavy full-screen effects while scrolling chapters)
   useEffect(() => {
@@ -551,6 +538,7 @@ export default function SorryPage({ transitionOrigin, onBackToWelcome }) {
             moodInfo={words.moodInfo}
             subscribeFrame={words.subscribeFrame}
             onDotXChange={handleDotXChange}
+            isVisible={!inLetterZone}
           />
 
           <SongExtras songProgress={words.songProgress} moodId={words.moodId} theme={theme} />
@@ -629,7 +617,6 @@ export default function SorryPage({ transitionOrigin, onBackToWelcome }) {
           </div>
 
           <SorryLetter
-            revealedIds={revealedIds}
             registerChapterRef={registerChapterRef}
             registerClosingRef={registerClosingRef}
             onReplay={handleReplay}

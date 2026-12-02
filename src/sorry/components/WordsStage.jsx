@@ -26,6 +26,7 @@ export default React.memo(function WordsStage({
   moodInfo,
   subscribeFrame,
   onDotXChange,
+  isVisible = true,
 }) {
   const variant = useMemo(() => pickTransitionVariant(activeIndex), [activeIndex]);
   const lineKey = activeLine ? `${activeLine.id}-${activeIndex}` : 'intro';
@@ -35,9 +36,16 @@ export default React.memo(function WordsStage({
   const wordBoxRefs = useRef([]);
   const dotRef = useRef(null);
   const layoutCacheRef = useRef({ lineKey: '', boxes: [], wrapWidth: 320 });
+  const prevFillRef = useRef([]);
+  const lastUpdateNowRef = useRef(0);
 
   // Measure word boxes once per line / resize (never inside rAF)
   useEffect(() => {
+    const wordCount = activeLine?.words?.length || 0;
+    goldWordRefs.current.length = wordCount;
+    wordBoxRefs.current.length = wordCount;
+    prevFillRef.current = new Array(wordCount).fill(-1);
+
     const measure = () => {
       const wrap = lineWrapRef.current;
       if (!wrap) return;
@@ -67,13 +75,19 @@ export default React.memo(function WordsStage({
     };
   }, [lineKey, activeLine]);
 
-  // Subscribe to 60fps read-along progress directly without React re-renders
+  // Subscribe to read-along progress directly without React re-renders
   useEffect(() => {
-    if (!subscribeFrame || !activeLine) return undefined;
+    if (!subscribeFrame || !activeLine || !isVisible) return undefined;
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     return subscribeFrame((frame) => {
       if (frame.activeLine?.id !== activeLine.id) return;
+      const now = performance.now();
+      if (now - lastUpdateNowRef.current < 28 && frame.highlightProgress < 0.99 && frame.highlightProgress > 0.01) {
+        return;
+      }
+      lastUpdateNowRef.current = now;
+
       const p = frame.highlightProgress;
       const ranges = activeLine.wordRanges || [];
       const boxes = layoutCacheRef.current.boxes;
@@ -88,15 +102,18 @@ export default React.memo(function WordsStage({
         const span = Math.max(0.001, range.end - range.start);
         let wordFill = Math.min(1, Math.max(0, (p - range.start) / span));
 
-        // Under prefers-reduced-motion, step cleanly per word rather than gliding
         if (reducedMotion) {
           wordFill = wordFill >= 0.4 ? 1 : 0;
         }
 
-        const goldEl = goldWordRefs.current[i];
-        if (goldEl) {
-          const insetRight = ((1 - wordFill) * 100).toFixed(2);
-          goldEl.style.clipPath = `inset(0 ${insetRight}% 0 0)`;
+        // Only mutate DOM clipPath when this word's fill meaningfully changed
+        const quantized = Math.round(wordFill * 100);
+        if (prevFillRef.current[i] !== quantized) {
+          prevFillRef.current[i] = quantized;
+          const goldEl = goldWordRefs.current[i];
+          if (goldEl) {
+            goldEl.style.clipPath = `inset(0 ${100 - quantized}% 0 0)`;
+          }
         }
 
         const box = boxes[i];
@@ -124,11 +141,9 @@ export default React.memo(function WordsStage({
         onDotXChange(normX);
       }
     });
-  }, [subscribeFrame, activeLine, onDotXChange]);
+  }, [subscribeFrame, activeLine, onDotXChange, isVisible]);
 
   const words = activeLine?.words || [];
-  goldWordRefs.current = [];
-  wordBoxRefs.current = [];
 
   const renderWord = (word, idx, isEmph = false) => (
     <React.Fragment key={`${lineKey}-rw-${idx}`}>

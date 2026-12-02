@@ -8,7 +8,7 @@ import { SORRY_COPY } from '../copy';
  * 3. Steaming Chai Cup (featured in golden-dusk & calm phase)
  * 4. Flying Paper-Plane Notes (glide gently across at progress milestones / golden-dusk)
  */
-export default function SongExtras({ songProgress = 0, moodId = 'nervous', theme = 'teal-lanterns' }) {
+export default React.memo(function SongExtras({ songProgress = 0, moodId = 'nervous', theme = 'teal-lanterns' }) {
   const [isHolding, setIsHolding] = useState(false);
   const [holdGlow, setHoldGlow] = useState(0);
   const [burstSparks, setBurstSparks] = useState([]);
@@ -263,4 +263,4 @@ export default function SongExtras({ songProgress = 0, moodId = 'nervous', theme
       </div>
     </>
   );
-}
+});

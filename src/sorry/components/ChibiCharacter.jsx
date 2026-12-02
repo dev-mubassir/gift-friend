@@ -208,6 +208,7 @@ const ChibiCharacter = React.memo(
     const isTransitioningRef = useRef(false);
     const prevMoodPropRef = useRef(moodId);
     const prevGesturePropRef = useRef(resolveGesture(moodId, gesture));
+    const lastGazeNormRef = useRef(-99);
 
     const targetGesture = resolveGesture(moodId, gesture);
 
@@ -236,8 +237,9 @@ const ChibiCharacter = React.memo(
       return () => document.removeEventListener('visibilitychange', onVis);
     }, []);
 
-    // Random blink every 3-6s via WAAPI
+    // Random blink every 3-6s via WAAPI (skip on compact duplicate when main hero exists)
     useEffect(() => {
+      if (compact) return undefined;
       let timerId = null;
       const scheduleBlink = () => {
         const delay = 3000 + Math.random() * 3000;
@@ -261,7 +263,7 @@ const ChibiCharacter = React.memo(
       return () => {
         if (timerId !== null) window.clearTimeout(timerId);
       };
-    }, []);
+    }, [compact]);
 
     const runShyPeek = useCallback(() => {
       const el = stageAnimRef.current;
@@ -329,6 +331,8 @@ const ChibiCharacter = React.memo(
       () => ({
         setGaze(normX) {
           const clamped = Math.max(-1, Math.min(1, normX));
+          if (Math.abs(clamped - lastGazeNormRef.current) < 0.05) return;
+          lastGazeNormRef.current = clamped;
           if (pupilsGroupRef.current) {
             pupilsGroupRef.current.style.transform = `translate3d(${(clamped * 2.4).toFixed(2)}px, 0.6px, 0)`;
           }
@@ -525,13 +529,13 @@ const ChibiCharacter = React.memo(
               {/* Soft ground shadow */}
               <ellipse cx="90" cy="166" rx="33" ry="6.2" fill="rgba(4, 15, 15, 0.45)" />
 
-              {/* Rigged Torso */}
+                {/* Rigged Torso */}
               <g
                 className="rig-torso chibi-body-group"
                 style={{
                   transformOrigin: '90px 158px',
                   transform: gPose.torso,
-                  transition: 'transform 0.35s ease',
+                  transition: compact ? 'none' : 'transform 0.28s ease',
                 }}
               >
                 {/* Hoodie hood behind neck */}
@@ -576,7 +580,7 @@ const ChibiCharacter = React.memo(
                   style={{
                     transformOrigin: '64px 118px',
                     transform: gPose.lUpper,
-                    transition: 'transform 0.34s cubic-bezier(0.34, 1.4, 0.64, 1)',
+                    transition: compact ? 'none' : 'transform 0.28s cubic-bezier(0.34, 1.4, 0.64, 1)',
                   }}
                 >
                   <path
@@ -591,7 +595,7 @@ const ChibiCharacter = React.memo(
                     style={{
                       transformOrigin: '56px 136px',
                       transform: gPose.lFore,
-                      transition: 'transform 0.34s cubic-bezier(0.34, 1.4, 0.64, 1)',
+                      transition: compact ? 'none' : 'transform 0.28s cubic-bezier(0.34, 1.4, 0.64, 1)',
                     }}
                   >
                     <path
@@ -620,7 +624,7 @@ const ChibiCharacter = React.memo(
                   style={{
                     transformOrigin: '90px 108px',
                     transform: `rotate(${gPose.headTiltOffset}deg)`,
-                    transition: 'transform 0.28s ease-out',
+                    transition: compact ? 'none' : 'transform 0.24s ease-out',
                   }}
                 >
                   {/* Back hair */}
@@ -788,7 +792,7 @@ const ChibiCharacter = React.memo(
                   style={{
                     transformOrigin: '116px 118px',
                     transform: gPose.rUpper,
-                    transition: 'transform 0.34s cubic-bezier(0.34, 1.4, 0.64, 1)',
+                    transition: compact ? 'none' : 'transform 0.28s cubic-bezier(0.34, 1.4, 0.64, 1)',
                   }}
                 >
                   <path
@@ -803,7 +807,7 @@ const ChibiCharacter = React.memo(
                     style={{
                       transformOrigin: '124px 136px',
                       transform: gPose.rFore,
-                      transition: 'transform 0.34s cubic-bezier(0.34, 1.4, 0.64, 1)',
+                      transition: compact ? 'none' : 'transform 0.28s cubic-bezier(0.34, 1.4, 0.64, 1)',
                     }}
                   >
                     <path

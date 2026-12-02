@@ -57,14 +57,13 @@ const NightSkyBackdrop = React.memo(function NightSkyBackdrop({
     <div
       aria-hidden="true"
       className={hiddenPaused ? 'sorry-particles-paused' : ''}
-      style={{ position: 'fixed', inset: 0, zIndex: 0, pointerEvents: 'none', overflow: 'hidden' }}
+      style={{ position: 'fixed', inset: 0, zIndex: 0, pointerEvents: 'none', overflow: 'hidden', transform: 'translateZ(0)' }}
     >
       <div
         style={{
           position: 'absolute',
           inset: 0,
           background: moodShift,
-          transition: 'background 1s ease',
         }}
       />
 
