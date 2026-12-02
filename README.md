@@ -62,7 +62,7 @@ An elegant, mobile-first interactive digital keepsake created as a personal frie
    - Dynamically imported via `React.lazy(() => import('./sorry/SorryPage'))` so the main garden bundle stays lightweight.
    - Centralized audio director (`src/audio/audioDirector.js`) ensures only one song plays at any moment, predicts the song at boot, preloads while on the numpad, loops seamlessly back to the start offset, and auto-recovers from unexpected pauses.
    - Visit-based song selection (`localStorage` `sorry_state` = `{ count, song, lastSeen }`): first visit plays *Bulleya* from `40s` (starlit teal night + lanterns); reloading within `120s` keeps the same song; returning after `120s+` advances to *Dagabaaz Re* from `80s` (warm golden dusk + paper planes + chai cup).
-   - **Preview URL Hooks**: append `?preview=bulleya` or `?preview=dagabaaz` to force either song when `1212` is entered without reading or writing `sorry_state`.
+   - **Preview URL Hooks**: append `?preview=bulleya` or `?preview=dagabaaz` to force either song when `1212` is entered without reading or writing `sorry_state`. Use `?debug=moods` to display a compact mood/gesture trigger bar without touching `sorry_state`.
    - Original Words Engine (`src/sorry/words/bulleya.json` and `dagabaaz-re.json`) drives `requestAnimationFrame`-synced words, mood expressions, and continuous sticky-ribbon + chapter scrolling.
 
 ---

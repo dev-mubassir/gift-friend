@@ -125,12 +125,21 @@ function touchLastSeen() {
   });
 }
 
+export function isDebugMode() {
+  try {
+    return new URLSearchParams(window.location.search).get('debug') === 'moods';
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Predicts which Sorry song will play WITHOUT writing to localStorage.
  * Safe to call at app boot and while on the numpad for preloading.
  */
 export function predictSorryDecision() {
   const preview = getPreviewOverride();
+  const debugMode = isDebugMode();
   if (preview && SORRY_SONGS[preview]) {
     return {
       songId: preview,
@@ -147,7 +156,7 @@ export function predictSorryDecision() {
     return {
       songId: 'bulleya',
       nextCount: 1,
-      isPreview: false,
+      isPreview: debugMode,
       song: SORRY_SONGS.bulleya,
     };
   }
@@ -157,7 +166,7 @@ export function predictSorryDecision() {
     return {
       songId: keptId,
       nextCount: prev.count,
-      isPreview: false,
+      isPreview: debugMode,
       song: SORRY_SONGS[keptId],
     };
   }
@@ -167,7 +176,7 @@ export function predictSorryDecision() {
   return {
     songId,
     nextCount,
-    isPreview: false,
+    isPreview: debugMode,
     song: SORRY_SONGS[songId],
   };
 }

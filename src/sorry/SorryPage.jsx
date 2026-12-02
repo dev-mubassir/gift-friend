@@ -41,8 +41,19 @@ export default function SorryPage({ transitionOrigin, onBackToWelcome }) {
   const [revealedIds, setRevealedIds] = useState(() => new Set());
   const [chapterMood, setChapterMood] = useState(null);
   const [devPanelOpen, setDevPanelOpen] = useState(false);
+  const [debugMoodOverride, setDebugMoodOverride] = useState(null);
+  const [debugGestureOverride, setDebugGestureOverride] = useState(null);
+  const [isDebugMoods] = useState(() => {
+    try {
+      return new URLSearchParams(window.location.search).get('debug') === 'moods';
+    } catch {
+      return false;
+    }
+  });
 
   const progressBarRef = useRef(null);
+  const heroChibiRef = useRef(null);
+  const stickyChibiRef = useRef(null);
   const heroSentinelRef = useRef(null);
   const chapterMapRef = useRef(new Map());
   const closingElRef = useRef(null);
@@ -220,8 +231,14 @@ export default function SorryPage({ transitionOrigin, onBackToWelcome }) {
     closingElRef.current = el;
   }, []);
 
-  // Effective character mood: follows chapter in view during Letter stage, or song progress in Words stage
-  const effectiveMoodId = inLetterZone && chapterMood ? chapterMood : words.moodId;
+  // Effective character mood: debug override > chapter in view during Letter stage > song words mood
+  const effectiveMoodId = debugMoodOverride || (inLetterZone && chapterMood ? chapterMood : words.moodId);
+  const effectiveGesture = debugGestureOverride || (inLetterZone && chapterMood ? null : words.gesture);
+
+  const handleDotXChange = useCallback((normX) => {
+    heroChibiRef.current?.setGaze(normX);
+    stickyChibiRef.current?.setGaze(normX);
+  }, []);
 
   // Trigger manga speed-lines & subtle beat shake on Screen 1 mood shifts (skip heavy full-screen effects while scrolling chapters)
   useEffect(() => {
@@ -405,6 +422,89 @@ export default function SorryPage({ transitionOrigin, onBackToWelcome }) {
         </div>
       )}
 
+      {/* Debug Moods & Gestures bar (visible ONLY with ?debug=moods, never writes sorry_state) */}
+      {isDebugMoods && (
+        <div
+          data-testid="debug-moods-bar"
+          style={{
+            position: 'fixed',
+            top: 'calc(8px + env(safe-area-inset-top, 0px))',
+            left: '8px',
+            right: '8px',
+            zIndex: 75,
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: '4px',
+            justifyContent: 'center',
+            pointerEvents: 'auto',
+          }}
+        >
+          {[
+            { label: 'nervous', m: 'nervous', g: 'nervous' },
+            { label: 'sorry', m: 'sorry-bow', g: 'sorry' },
+            { label: 'teary', m: 'teary', g: 'teary' },
+            { label: 'sheepish', m: 'nervous', g: 'sheepish' },
+            { label: 'hopeful', m: 'hopeful', g: 'hopeful' },
+            { label: 'shy', m: 'blush', g: 'shy' },
+            { label: 'determined', m: 'determined', g: 'determined' },
+            { label: 'relieved', m: 'relieved-smile', g: 'relieved' },
+            { label: 'laughing', m: 'laughing', g: 'laughing' },
+            { label: 'sincere', m: 'hopeful', g: 'sincere' },
+          ].map((item) => (
+            <button
+              key={item.label}
+              type="button"
+              onClick={() => {
+                setDebugMoodOverride(item.m);
+                setDebugGestureOverride(item.g);
+              }}
+              style={{
+                padding: '3px 7px',
+                borderRadius: '9999px',
+                background: debugGestureOverride === item.g ? '#E8B65C' : 'rgba(14, 43, 43, 0.92)',
+                color: debugGestureOverride === item.g ? '#0E2B2B' : '#FBF5E6',
+                border: '1px solid rgba(232, 182, 92, 0.55)',
+                fontSize: '0.66rem',
+                fontWeight: 600,
+              }}
+            >
+              {item.label}
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={() => heroChibiRef.current?.triggerShyPeek()}
+            style={{
+              padding: '3px 7px',
+              borderRadius: '9999px',
+              background: '#B9A7D6',
+              color: '#0E2B2B',
+              fontSize: '0.66rem',
+              fontWeight: 700,
+            }}
+          >
+            shy-peek
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setImpactTick((t) => t + 1);
+              heroChibiRef.current?.triggerImpact();
+            }}
+            style={{
+              padding: '3px 7px',
+              borderRadius: '9999px',
+              background: '#F2C6CF',
+              color: '#0E2B2B',
+              fontSize: '0.66rem',
+              fontWeight: 700,
+            }}
+          >
+            impact
+          </button>
+        </div>
+      )}
+
       {/* Continuous Native Vertical Flow */}
       <main className="sorry-flow">
         {/* Screen 1: Big Synced Words + Chibi Boy + Progress Extras */}
@@ -434,7 +534,14 @@ export default function SorryPage({ transitionOrigin, onBackToWelcome }) {
             </span>
           </div>
 
-          <ChibiCharacter moodId={words.moodId} compact={false} />
+          <ChibiCharacter
+            ref={heroChibiRef}
+            moodId={debugMoodOverride || words.moodId}
+            gesture={debugGestureOverride || words.gesture}
+            fx={words.fx}
+            isHighlighting={words.isHighlighting}
+            compact={false}
+          />
 
           <WordsStage
             prevLines={words.prevLines}
@@ -443,6 +550,7 @@ export default function SorryPage({ transitionOrigin, onBackToWelcome }) {
             activeIndex={words.activeIndex}
             moodInfo={words.moodInfo}
             subscribeFrame={words.subscribeFrame}
+            onDotXChange={handleDotXChange}
           />
 
           <SongExtras songProgress={words.songProgress} moodId={words.moodId} theme={theme} />
@@ -510,7 +618,14 @@ export default function SorryPage({ transitionOrigin, onBackToWelcome }) {
               </p>
             </div>
 
-            <ChibiCharacter moodId={effectiveMoodId} compact={true} />
+            <ChibiCharacter
+              ref={stickyChibiRef}
+              moodId={effectiveMoodId}
+              gesture={effectiveGesture}
+              fx={words.fx}
+              isHighlighting={words.isHighlighting}
+              compact={true}
+            />
           </div>
 
           <SorryLetter
